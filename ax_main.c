@@ -2231,6 +2231,7 @@ static void ax_disconnect(struct usb_interface *intf)
 	if (axdev) {
 		axdev->driver_info->unbind(axdev);
 		ax_set_unplug(axdev);
+		unregister_netdev(axdev->netdev);
 #ifdef ENABLE_RX_TASKLET
 		tasklet_kill(&axdev->rx_tl);
 #else
@@ -2239,7 +2240,6 @@ static void ax_disconnect(struct usb_interface *intf)
 #ifdef ENABLE_TX_TASKLET
 		tasklet_kill(&axdev->tx_tl);
 #endif
-		unregister_netdev(axdev->netdev);
 		free_netdev(axdev->netdev);
 	}
 }
