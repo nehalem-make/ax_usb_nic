@@ -579,7 +579,7 @@ printk("### ----------------------------###\n");
 
 	ax_tx_timestamp(axdev);
 free:
-	kfree(temp_ptp_info);
+	kfree(ptp_info);
 	usb_free_urb(urb);
 }
 
