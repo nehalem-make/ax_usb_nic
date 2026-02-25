@@ -384,9 +384,7 @@ static u8 ax_find_ptp_item(struct ax_device *axdev, struct _ptp_header *ptp,
 	int i, read_ptr;
 
 	read_ptr = ptp_cfg->ptp_head;
-#ifdef ENABLE_PTP_DEBUG
-	printk("%s - ptp_head: %d", __func__, read_ptr);
-#endif
+	netdev_dbg(axdev->netdev, "%s - ptp_head: %d", __func__, read_ptr);
 
 	if (axdev->chip_version == AX_VERSION_AX88179A_772D)
 		sequence_id = ntohs(ptp->sequence_id) & 0xFF;
@@ -415,9 +413,7 @@ static u8 ax_find_ptp_item(struct ax_device *axdev, struct _ptp_header *ptp,
 			if (ptp->flags & 0x2 ||
 			    (ptp->message_type != 0 && ptp->message_type != 3))
 				skb_tstamp_tx(skb, &shhwtstamps);
-#ifdef ENABLE_PTP_DEBUG
-			printk("%s - skb_tstamp_tx return", __func__);
-#endif
+			netdev_dbg(axdev->netdev, "%s - skb_tstamp_tx return", __func__);
 			dev_kfree_skb_any(skb);
 			return 0;
 		}
@@ -582,17 +578,13 @@ static int ax_ptp_ts_read_cmd_sync(struct ax_device *axdev)
 				if (ptp_cfg->ptp_tail == AX_PTP_QUEUE_SIZE)
 					ptp_cfg->ptp_tail = 0;
 				ptp_cfg->num_items++;
-#ifdef ENABLE_PTP_DEBUG
-printk("### ptp_tail: %ld, ptp_head: %ld, num_items: %ld",
-	ptp_cfg->ptp_tail, ptp_cfg->ptp_head, ptp_cfg->num_items);
-printk("### (%s) - DATA %d -------------###", __func__, i);
-printk("### status: %d", temp_ptp_info[i].status);
-printk("### type: 0x%02x", temp_ptp_info[i].msg_type);
-printk("### s_id: 0x%04x", temp_ptp_info[i].sequence_id);
-printk("### nsec: 0x%08x", temp_ptp_info[i].nsec);
-printk("###  sec: 0x%04x%08x", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
-printk("### ----------------------------###\n");
-#endif
+				netdev_dbg(axdev->netdev, "ptp_tail: %ld, ptp_head: %ld, num_items: %ld",
+					   ptp_cfg->ptp_tail, ptp_cfg->ptp_head, ptp_cfg->num_items);
+				netdev_dbg(axdev->netdev, "status: %d", temp_ptp_info[i].status);
+				netdev_dbg(axdev->netdev, "type: 0x%02x", temp_ptp_info[i].msg_type);
+				netdev_dbg(axdev->netdev, "s_id: 0x%04x", temp_ptp_info[i].sequence_id);
+				netdev_dbg(axdev->netdev, "nsec: 0x%08x", temp_ptp_info[i].nsec);
+				netdev_dbg(axdev->netdev, " sec: 0x%04x%08x", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
 				count++;
 			}
 		}
@@ -632,18 +624,14 @@ void ax_rx_get_timestamp(struct sk_buff *skb, u64 *pkt_hdr)
 
 	timestamp_l = *((u64 *)(++pkt_hdr));
 	timestamp_h = *((u64 *)(++pkt_hdr));
-#ifdef ENABLE_PTP_DEBUG
-	printk("### (%s) h: 0x%llx, l: 0x%llx %lld###", __func__,
+	pr_debug("%s: h: 0x%llx, l: 0x%llx %lld", __func__,
 		timestamp_h, timestamp_l, timestamp_l);
-#endif
 	timestamp_h <<= 32;
 	timestamp_h |= (timestamp_l >> 32) & 0xFFFFFFFF;
 	time64 = (timestamp_h * NSEC_PER_SEC);
 	time64 += (timestamp_l & 0xFFFFFFFF);
-#ifdef ENABLE_PTP_DEBUG
-	printk("### (%s) h: %lld, time64: %lld ###", __func__,
+	pr_debug("%s: h: %lld, time64: %lld", __func__,
 		timestamp_h, time64);
-#endif
 	memset(shhwtstamps, 0, sizeof(struct skb_shared_hwtstamps));
 	shhwtstamps->hwtstamp = ns_to_ktime(time64);
 }
@@ -990,14 +978,10 @@ static void ax88279_read_ts_callback(struct urb *urb)
 			"failed get ts (%d)", urb->status);
 		goto out;
 	}
-#ifdef ENABLE_PTP_DEBUG
-	printk("EP4 Valid: 0x%x", ptp_cfg->ep4_buf[AX_PTP_EP4_SIZE - 1]);
-#endif
+	netdev_dbg(axdev->netdev, "EP4 Valid: 0x%x", ptp_cfg->ep4_buf[AX_PTP_EP4_SIZE - 1]);
 	index = (ptp_cfg->ep4_buf[AX_PTP_EP4_SIZE - 1] & AX_TS_SEG_1) ?
 		0 : (AX_PTP_INFO_SIZE * AX_PTP_HW_QUEUE_SIZE);
-#ifdef ENABLE_PTP_DEBUG
-	printk("index: %d", index);
-#endif
+	netdev_dbg(axdev->netdev, "index: %d", index);
 	temp_ptp_info = (struct _ax_ptp_info *)&ptp_cfg->ep4_buf[index];
 	for (i = 0; i < AX_PTP_HW_QUEUE_SIZE; i++) {
 		if (temp_ptp_info[i].status) {
@@ -1006,17 +990,13 @@ static void ax88279_read_ts_callback(struct urb *urb)
 			if (ptp_cfg->ptp_tail == AX_PTP_QUEUE_SIZE)
 				ptp_cfg->ptp_tail = 0;
 			ptp_cfg->num_items++;
-#ifdef ENABLE_PTP_DEBUG
-printk("### ptp_tail: %ld, ptp_head: %ld, num_items: %ld",
-	ptp_cfg->ptp_tail, ptp_cfg->ptp_head, ptp_cfg->num_items);
-printk("### (%s) - DATA %d -------------###", __func__, i);
-printk("### status: %d", temp_ptp_info[i].status);
-printk("### type: 0x%02x", temp_ptp_info[i].msg_type);
-printk("### s_id: 0x%04x", temp_ptp_info[i].sequence_id);
-printk("### nsec: 0x%08x", temp_ptp_info[i].nsec);
-printk("###  sec: 0x%04x%08x", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
-printk("### ----------------------------###\n");
-#endif
+				netdev_dbg(axdev->netdev, "ptp_tail: %ld, ptp_head: %ld, num_items: %ld",
+					   ptp_cfg->ptp_tail, ptp_cfg->ptp_head, ptp_cfg->num_items);
+				netdev_dbg(axdev->netdev, "status: %d", temp_ptp_info[i].status);
+				netdev_dbg(axdev->netdev, "type: 0x%02x", temp_ptp_info[i].msg_type);
+				netdev_dbg(axdev->netdev, "s_id: 0x%04x", temp_ptp_info[i].sequence_id);
+				netdev_dbg(axdev->netdev, "nsec: 0x%08x", temp_ptp_info[i].nsec);
+				netdev_dbg(axdev->netdev, " sec: 0x%04x%08x", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
 		}
 	}
 

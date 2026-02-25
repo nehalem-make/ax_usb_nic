@@ -8,7 +8,6 @@ ENABLE_INT_AGGRESSIVE = y
 ENABLE_INT_POLLING = n
 ENABLE_AUTOSUSPEND = n
 ENABLE_PTP_FUNC = y
-ENABLE_PTP_DEBUG = n
 ENABLE_QUEUE_PRIORITY = n
 
 obj-m := $(TARGET).o
@@ -38,9 +37,6 @@ endif
 
 ifeq ($(ENABLE_PTP_FUNC), y)
 	$(TARGET)-objs += ax_ptp.o
-ifeq ($(ENABLE_PTP_DEBUG), y)
-	ccflags-y += -DENABLE_PTP_DEBUG
-endif
 endif
 
 ifeq ($(ENABLE_QUEUE_PRIORITY), y)
