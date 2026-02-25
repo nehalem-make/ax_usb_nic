@@ -201,12 +201,6 @@ struct _ax_ptp_info {
 #define AX_PTP_QUEUE_SIZE	AX_PTP_HW_QUEUE_SIZE
 #define AX_PTP_INFO_SIZE	sizeof(struct _ax_ptp_info)
 
-struct _ax_ptp_usb_info {
-	struct _ax_ptp_info ax_ptp_info[AX_PTP_HW_QUEUE_SIZE];
-	struct usb_ctrlrequest req;
-	void *axdev;
-};
-
 struct ax_ptp_cfg {
 	void *axdev;
 	struct ptp_clock_info ptp_caps;
@@ -237,6 +231,6 @@ void ax88279_ptp_remove(struct ax_device *axdev);
 int ax88279_start_get_ts(struct ax_device *axdev);
 void ax88279_stop_get_ts(struct ax_device *axdev);
 #endif
-int ax_ptp_ts_read_cmd_async(struct ax_device *axdev);
+void ax_ptp_work_handler(struct work_struct *work);
 void ax_rx_get_timestamp(struct sk_buff *skb, u64 *pkt_hdr);
 #endif /* End of __ASIX_PTP_H */

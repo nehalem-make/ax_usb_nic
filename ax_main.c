@@ -913,7 +913,7 @@ void ax_write_bulk_callback(struct urb *urb)
 
 #ifdef ENABLE_PTP_FUNC
 	if (test_and_clear_bit(AX_TX_TIMESTAMPS, &desc->flags))
-		ax_ptp_ts_read_cmd_async(axdev);
+		schedule_work(&axdev->ptp_work);
 #endif
 	netdev = axdev->netdev;
 	stats = ax_get_stats(netdev);
@@ -1908,6 +1908,9 @@ static int ax_close(struct net_device *netdev)
 	cancel_delayed_work_sync(&axdev->int_polling_work);
 #endif
 	cancel_delayed_work_sync(&axdev->schedule);
+#ifdef ENABLE_PTP_FUNC
+	cancel_work_sync(&axdev->ptp_work);
+#endif
 #ifdef ENABLE_RX_TASKLET
 	tasklet_disable(&axdev->rx_tl);
 #else
@@ -2154,6 +2157,9 @@ static int ax_probe(struct usb_interface *intf, const struct usb_device_id *id)
 #endif
 	mutex_init(&axdev->control);
 	INIT_DELAYED_WORK(&axdev->schedule, ax_work_func_t);
+#ifdef ENABLE_PTP_FUNC
+	INIT_WORK(&axdev->ptp_work, ax_ptp_work_handler);
+#endif
 #ifdef ENABLE_TX_TASKLET
 #if KERNEL_VERSION(5,10,0) > LINUX_VERSION_CODE
 	tasklet_init(&axdev->tx_tl, ax_bottom_half, (unsigned long) axdev);

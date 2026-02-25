@@ -535,39 +535,66 @@ static struct _ax_ptp_info *ax_ptp_info_transform(struct ax_device *axdev,
 	return (struct _ax_ptp_info *)data;
 }
 
-
-#if KERNEL_VERSION(2, 6, 20) > LINUX_VERSION_CODE
-static void ax_ptp_ts_callback(struct urb *urb, struct pt_regs *regs)
-#else
-static void ax_ptp_ts_callback(struct urb *urb)
-#endif
+/*
+ * Synchronous PTP timestamp read — called from workqueue context.
+ *
+ * Reads all pending TX timestamps from the hardware in one blocking
+ * usb_control_msg() call.  This replaces the old async URB path,
+ * which allocated memory with GFP_ATOMIC in interrupt context and
+ * used a complex callback-driven retry loop.
+ *
+ * The sync path is simpler, more reliable across USB host controllers,
+ * and friendlier to PREEMPT_RT kernels (GFP_KERNEL, process context).
+ */
+static int ax_ptp_ts_read_cmd_sync(struct ax_device *axdev)
 {
-	struct _ax_ptp_usb_info *ptp_info = (typeof(ptp_info))urb->context;
-	struct ax_device *axdev = (struct ax_device *)ptp_info->axdev;
+	u16 size = AX_PTP_INFO_SIZE * AX_PTP_HW_QUEUE_SIZE;
 	struct ax_ptp_cfg *ptp_cfg = axdev->ptp_cfg;
-	struct _ax_ptp_info *temp_ptp_info = ptp_info->ax_ptp_info;
-	int i, count = 0;
-#ifdef ENABLE_PTP_DEBUG
-	printk("%s - Start urb->actual_length: %d",
-		__func__, urb->actual_length);
-#endif
-	if (urb->status < 0) {
-		dev_err(&axdev->intf->dev, "failed get ts (%d)", urb->status);
-		goto free;
-	}
+	struct _ax_ptp_info *temp_ptp_info;
+	void *buf;
+	int ret, i, count = 0;
+	int retry;
 
-	temp_ptp_info = ax_ptp_info_transform(axdev, ptp_info->ax_ptp_info);
-	if (temp_ptp_info == NULL) {
-		dev_err(&axdev->intf->dev, "Failed to transform ptp info.");
-		goto free;
-	}
+	if (axdev->chip_version > AX_VERSION_AX88179A_772D)
+		return 0;
 
-	for (i = 0; i < AX_PTP_HW_QUEUE_SIZE; i++) {
-		if (temp_ptp_info[i].status) {
-			ptp_cfg->tx_ptp_info[ptp_cfg->ptp_tail++] = temp_ptp_info[i];
-			if (ptp_cfg->ptp_tail == AX_PTP_QUEUE_SIZE)
-				ptp_cfg->ptp_tail = 0;
-			ptp_cfg->num_items++;
+	buf = kzalloc(size, GFP_KERNEL);
+	if (!buf)
+		return -ENOMEM;
+
+	for (retry = 0; retry < EP0_GET_TIMESTAMP_RETRY; retry++) {
+		if (test_bit(AX_UNPLUG, &axdev->flags)) {
+			ret = -ENODEV;
+			goto out;
+		}
+
+		ret = usb_control_msg(axdev->udev,
+				      usb_rcvctrlpipe(axdev->udev, 0),
+				      AX_PTP_TIMESTAMP,
+				      USB_DIR_IN | USB_TYPE_VENDOR |
+				      USB_RECIP_DEVICE,
+				      0, 0, buf, size,
+				      USB_CTRL_GET_TIMEOUT);
+		if (ret < 0) {
+			dev_dbg(&axdev->intf->dev,
+				"PTP sync read failed: %d\n", ret);
+			goto out;
+		}
+
+		temp_ptp_info = ax_ptp_info_transform(axdev, buf);
+		if (!temp_ptp_info) {
+			ret = -EINVAL;
+			goto out;
+		}
+
+		count = 0;
+		for (i = 0; i < AX_PTP_HW_QUEUE_SIZE; i++) {
+			if (temp_ptp_info[i].status) {
+				ptp_cfg->tx_ptp_info[ptp_cfg->ptp_tail++] =
+					temp_ptp_info[i];
+				if (ptp_cfg->ptp_tail == AX_PTP_QUEUE_SIZE)
+					ptp_cfg->ptp_tail = 0;
+				ptp_cfg->num_items++;
 #ifdef ENABLE_PTP_DEBUG
 printk("### ptp_tail: %ld, ptp_head: %ld, num_items: %ld",
 	ptp_cfg->ptp_tail, ptp_cfg->ptp_head, ptp_cfg->num_items);
@@ -579,77 +606,35 @@ printk("### nsec: 0x%08x", temp_ptp_info[i].nsec);
 printk("###  sec: 0x%04x%08x", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
 printk("### ----------------------------###\n");
 #endif
-			count++;
-			ptp_cfg->get_timestamp_retry = 0;
+				count++;
+			}
 		}
-	}
-	if (count == 0 &&
-	    ptp_cfg->get_timestamp_retry < EP0_GET_TIMESTAMP_RETRY) {
-		ax_ptp_ts_read_cmd_async(axdev);
-		ptp_cfg->get_timestamp_retry++;
-		goto free;
+
+		if (count > 0)
+			break;
+
+		/* No timestamps ready yet, clear buffer and retry */
+		memset(buf, 0, size);
 	}
 
-	if (ptp_cfg->get_timestamp_retry == EP0_GET_TIMESTAMP_RETRY)
-		dev_err(&axdev->intf->dev, "Get timestamp failed.");
+	if (count == 0)
+		dev_dbg(&axdev->intf->dev,
+			"PTP timestamp not available after %d retries\n",
+			EP0_GET_TIMESTAMP_RETRY);
 
 	ax_tx_timestamp(axdev);
-free:
-	kfree(ptp_info);
-	usb_free_urb(urb);
+	ret = 0;
+out:
+	kfree(buf);
+	return ret;
 }
 
-int ax_ptp_ts_read_cmd_async(struct ax_device *axdev)
+void ax_ptp_work_handler(struct work_struct *work)
 {
-	struct usb_ctrlrequest *req;
-	int status = 0;
-	struct urb *urb;
-	struct _ax_ptp_usb_info *info;
-	u16 size = AX_PTP_INFO_SIZE * AX_PTP_HW_QUEUE_SIZE;
+	struct ax_device *axdev = container_of(work, struct ax_device,
+					       ptp_work);
 
-	if (axdev->chip_version > AX_VERSION_AX88179A_772D)
-		return 0;
-
-	urb = usb_alloc_urb(0, GFP_ATOMIC);
-	if (urb == NULL) {
-		dev_err(&axdev->intf->dev,
-			   "Error allocating URB in write_cmd_async!");
-		return -ENOMEM;
-	}
-
-	info = kzalloc(sizeof(struct _ax_ptp_usb_info), GFP_ATOMIC);
-	if (!info) {
-		usb_free_urb(urb);
-		return -ENOMEM;
-	}
-
-	info->axdev = axdev;
-	req = &info->req;
-
-	req->bRequestType = USB_DIR_IN | USB_TYPE_VENDOR | USB_RECIP_DEVICE;
-	req->bRequest = AX_PTP_TIMESTAMP;
-	req->wValue = cpu_to_le16(0);
-	req->wIndex = cpu_to_le16(0);
-	req->wLength = cpu_to_le16(size);
-
-	memset(info->ax_ptp_info, 0, AX_PTP_INFO_SIZE * AX_PTP_QUEUE_SIZE);
-
-	usb_fill_control_urb(urb, axdev->udev,
-			     usb_rcvctrlpipe(axdev->udev, 0),
-			     (void *)req, info->ax_ptp_info, size,
-			     ax_ptp_ts_callback, info);
-
-	status = usb_submit_urb(urb, GFP_ATOMIC);
-	if (status < 0) {
-		dev_err(&axdev->intf->dev,
-			   "Error submitting the control message: status=%d",
-			   status);
-		kfree(info);
-		usb_free_urb(urb);
-		return status;
-	}
-
-	return 0;
+	ax_ptp_ts_read_cmd_sync(axdev);
 }
 
 void ax_rx_get_timestamp(struct sk_buff *skb, u64 *pkt_hdr)
