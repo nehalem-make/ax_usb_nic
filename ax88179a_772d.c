@@ -268,6 +268,46 @@ static int ax88179a_set_coalesce(struct net_device *netdev,
 }
 
 #ifdef ENABLE_PTP_FUNC
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
+static int ax88179a_set_wol_get_ts_info
+(struct net_device *dev, struct kernel_ethtool_ts_info *info)
+{
+	struct ax_device *axdev = (struct ax_device *)netdev_priv(dev);
+	struct ax_ptp_cfg *ptp_cfg = axdev->ptp_cfg;
+
+	info->so_timestamping =
+			SOF_TIMESTAMPING_TX_SOFTWARE |
+			SOF_TIMESTAMPING_RX_SOFTWARE |
+			SOF_TIMESTAMPING_SOFTWARE |
+			SOF_TIMESTAMPING_TX_HARDWARE |
+			SOF_TIMESTAMPING_RX_HARDWARE |
+			SOF_TIMESTAMPING_RAW_HARDWARE;
+
+	info->phc_index = ptp_cfg->phc_index;
+
+	info->tx_types = BIT(HWTSTAMP_TX_OFF) |
+			 BIT(HWTSTAMP_TX_ON) |
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+			 BIT(HWTSTAMP_TX_ONESTEP_SYNC) |
+			 BIT(HWTSTAMP_TX_ONESTEP_P2P);
+#else
+			 BIT(HWTSTAMP_TX_ONESTEP_SYNC);
+#endif
+
+	info->rx_filters = BIT(HWTSTAMP_FILTER_NONE) |
+			   BIT(HWTSTAMP_FILTER_PTP_V1_L4_EVENT) |
+			   BIT(HWTSTAMP_FILTER_PTP_V1_L4_SYNC) |
+			   BIT(HWTSTAMP_FILTER_PTP_V1_L4_DELAY_REQ) |
+			   BIT(HWTSTAMP_FILTER_PTP_V2_L4_EVENT) |
+			   BIT(HWTSTAMP_FILTER_PTP_V2_L4_SYNC) |
+			   BIT(HWTSTAMP_FILTER_PTP_V2_L4_DELAY_REQ) |
+			   BIT(HWTSTAMP_FILTER_PTP_V2_L2_EVENT) |
+			   BIT(HWTSTAMP_FILTER_PTP_V2_L2_SYNC) |
+			   BIT(HWTSTAMP_FILTER_PTP_V2_L2_DELAY_REQ);
+
+	return 0;
+}
+#else
 static int ax88179a_set_wol_get_ts_info
 (struct net_device *dev, struct ethtool_ts_info *info)
 {
@@ -306,6 +346,7 @@ static int ax88179a_set_wol_get_ts_info
 
 	return 0;
 }
+#endif
 #endif
 
 const struct ethtool_ops ax88179a_ethtool_ops = {
