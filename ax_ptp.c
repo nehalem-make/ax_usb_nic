@@ -17,6 +17,7 @@
 #include "ax_main.h"
 #include "ax_ptp.h"
 #include "ax88179a_772d.h"
+#include <linux/ktime.h>
 
 #define ptp_to_dev(ptp) container_of(ptp, struct ax_ptp_cfg, ptp_caps)
 
@@ -196,11 +197,26 @@ int ax88179a_ptp_init(struct ax_device *axdev)
 	u32 reg32;
 	u32 timeout = 0;
 	int ret;
+	struct timespec64 ts;
+	u8 timestamp[10] = {0};
+	u64 sec;
+	u32 nsec;
 #ifdef ENABLE_PTP_FUNC
 	axdev->driver_info->ptp_pps_ctrl(axdev, 1);
 #endif
 	if (axdev->sub_version < 3)
 		return 0;
+
+	/* Initialize PTP hardware clock to current system time */
+	ktime_get_real_ts64(&ts);
+	nsec = (u32)ts.tv_nsec;
+	memcpy(timestamp, &nsec, 4);
+	sec = (u64)ts.tv_sec;
+	memcpy(&timestamp[4], &sec, 6);
+	ret = ax_write_cmd(axdev, AX_PTP_OP, AX_SET_LOCAL_CLOCK, 0,
+			   AX_SET_LOCAL_CLOCK_SIZE, &timestamp);
+	if (ret < 0)
+		return ret;
 
 	ret = ax_write_cmd(axdev, AX_PTP_OP, AX_SET_ADDEND, 0,
 			   AX_SET_ADDEND_SIZE, &new_addend_val);
