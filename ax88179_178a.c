@@ -253,7 +253,7 @@ int ax88179_write_eeprom(struct ax_device *axdev,
 
 IOCTRL_TABLE ax88179_tbl[] = {
 	ax88179_signature,
-	NULL,//ax_usb_command,
+	ax_usb_command,
 	ax88179_read_eeprom,
 	ax88179_write_eeprom,
 };
@@ -273,6 +273,12 @@ int ax88179_siocdevprivate(struct net_device *netdev, struct ifreq *rq,
 		if (copy_from_user(&info, uptr,
 				   sizeof(struct _ax_ioctl_command)))
 			return -EFAULT;
+
+		if (info.ioctl_cmd >= ARRAY_SIZE(ax88179_tbl) ||
+		    !ax88179_tbl[info.ioctl_cmd]) {
+			netdev_err(netdev, "invalid ioctl_cmd %d", info.ioctl_cmd);
+			return -EINVAL;
+		}
 
 		if ((*ax88179_tbl[info.ioctl_cmd])(axdev, &info) < 0) {
 			netdev_info(netdev, "ax88179_tbl, return -EFAULT");
@@ -309,6 +315,12 @@ int ax88179_ioctl(struct net_device *netdev, struct ifreq *rq, int cmd)
 		if (copy_from_user(&info, uptr,
 				   sizeof(struct _ax_ioctl_command)))
 			return -EFAULT;
+
+		if (info.ioctl_cmd >= ARRAY_SIZE(ax88179_tbl) ||
+		    !ax88179_tbl[info.ioctl_cmd]) {
+			netdev_err(netdev, "invalid ioctl_cmd %d", info.ioctl_cmd);
+			return -EINVAL;
+		}
 
 		if ((*ax88179_tbl[info.ioctl_cmd])(axdev, &info) < 0) {
 			netdev_info(netdev, "ax88179_tbl, return -EFAULT");

@@ -936,6 +936,10 @@ int ax88179a_siocdevprivate(struct net_device *netdev, struct ifreq *rq,
 			return -EFAULT;
 		}
 		DEBUG_PRINTK("ioctl_cmd: %d", info.ioctl_cmd);
+		if (info.ioctl_cmd >= ARRAY_SIZE(ax88179a_tbl)) {
+			netdev_err(netdev, "invalid ioctl_cmd %d", info.ioctl_cmd);
+			return -EINVAL;
+		}
 		ret = (*ax88179a_tbl[info.ioctl_cmd])(axdev, &info);
 		if (ret < 0)
 			netdev_err(netdev, "ax88179a_tbl, return %d", ret);
@@ -982,6 +986,10 @@ int ax88179a_ioctl(struct net_device *netdev, struct ifreq *rq, int cmd)
 			return -EFAULT;
 		}
 		DEBUG_PRINTK("ioctl_cmd: %d", info.ioctl_cmd);
+		if (info.ioctl_cmd >= ARRAY_SIZE(ax88179a_tbl)) {
+			netdev_err(netdev, "invalid ioctl_cmd %d", info.ioctl_cmd);
+			return -EINVAL;
+		}
 		ret = (*ax88179a_tbl[info.ioctl_cmd])(axdev, &info);
 		if (ret < 0) {
 			netdev_err(netdev, "ax88179a_tbl, return %d", ret);
