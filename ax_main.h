@@ -32,8 +32,8 @@
 #include <linux/efi.h>
 #include <linux/crc32.h>
 #include <linux/time.h>
-#include "ax_ioctl.h"
 
+struct ax_device;
 
 typedef int (*_usb_read_function)(struct ax_device *dev, u8 cmd, u8 reqtype,
 				  u16 value, u16 index, void *data, u16 size);
@@ -646,39 +646,6 @@ void ax_mmd_write(struct net_device *netdev, int dev_addr, int reg, int val);
 int ax_mdio_read(struct net_device *netdev, int phy_id, int reg);
 void ax_mdio_write(struct net_device *netdev, int phy_id, int reg, int val);
 
-
-int ax_usb_command(struct ax_device *axdev, struct _ax_ioctl_command *info);
-
-int ax88179a_autosuspend_en(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_ieee_test(struct ax_device *axdev, 
-				struct _ax_ioctl_command *info);
-int ax88179a_sw_reset(struct ax_device *axdev, 
-				struct _ax_ioctl_command *info);
-int ax88179a_erase_sector_flash(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_erase_flash(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_boot_to_rom(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_dump_efuse(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_program_efuse(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_read_flash(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_write_flash(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_read_version(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179a_signature(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
 void ax88179a_get_fw_version(struct ax_device *axdev);
-int ax88179_write_eeprom(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179_read_eeprom(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
-int ax88179_signature(struct ax_device *axdev,
-				struct _ax_ioctl_command *info);
 
 #endif /* __ASIX_MAIN_H */

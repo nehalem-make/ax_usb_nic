@@ -22,8 +22,6 @@
 #define AX88179_PHY_ID			0x03
 
 extern const struct net_device_ops ax88179_netdev_ops;
-int ax88179_siocdevprivate(struct net_device *netdev, struct ifreq *rq,
-			   void __user *udata, int cmd);
 int ax88179_ioctl(struct net_device *net, struct ifreq *rq, int cmd);
 
 int ax88179_set_mac_addr(struct net_device *net, void *p);

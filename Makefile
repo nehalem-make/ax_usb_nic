@@ -2,7 +2,6 @@ TARGET	= ax_usb_nic
 KDIR	:= /lib/modules/$(shell uname -r)/build
 PWD	= $(shell pwd)
 
-ENABLE_IOCTL_DEBUG = n
 ENABLE_AUTODETACH_FUNC = n
 ENABLE_MAC_PASS = n
 ENABLE_INT_AGGRESSIVE = y
@@ -16,11 +15,6 @@ obj-m := $(TARGET).o
 $(TARGET)-objs := ax_main.o ax88179_178a.o ax88179a_772d.o
 ccflags-y += -fno-pie -DENABLE_PTP_FUNC
 TOOL_EXTRA_CFLAGS = -Werror
-
-ifeq ($(ENABLE_IOCTL_DEBUG), y)
-	ccflags-y += -DENABLE_IOCTL_DEBUG
-	TOOL_EXTRA_CFLAGS += -DENABLE_IOCTL_DEBUG
-endif
 
 ifeq ($(ENABLE_AUTODETACH_FUNC), y)
 	ccflags-y += -DENABLE_AUTODETACH_FUNC
