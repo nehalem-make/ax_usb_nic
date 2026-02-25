@@ -64,6 +64,28 @@
 #define AX_BASE_ADDEND			0xCCCCCCCC
 #define AX_PTP_PERIOD			0xA
 
+/* PPS output register for AX88179A (via AX88179A_PBUS_REG) */
+#define AX88179A_PPS_REG		0x1894
+#define AX88179A_PPS_INDEX		0x000F
+#define AX88179A_PPS_ENABLE		0x01000000
+/* PPS output register for AX88279 (via AX_PBUS_A32) */
+#define AX88279_PPS_REG			0xF8C8
+#define AX88279_PPS_INDEX		0x000C
+#define AX88279_PPS_ENABLE		0x00004000
+
+/* PTP CLK read command wValue */
+#define AX_PTP_CLK_READ_WVAL		0x0002
+
+/* PTP header flag: two-step clock */
+#define PTP_FLAG_TWO_STEP		0x0002
+/* PTP message types */
+#define PTP_MSGTYPE_SYNC		0
+#define PTP_MSGTYPE_DELAY_REQ		3
+
+/* PTP TX validation delay counts (shifted by TXC0_VAL_DELAY_CNT_SHIFT) */
+#define AX_PTP_VAL_DELAY_100M		0x10
+#define AX_PTP_VAL_DELAY_1G		0x08
+
 #define AX88179A_PTP_CTRL_1		0x00
 	#define AX_PTP_TX_PLUS_DELAY		0x20
 	#define AX_PTP_RX_FILTER_GENERAL_MSG	0x10

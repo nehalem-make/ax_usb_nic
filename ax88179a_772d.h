@@ -36,6 +36,31 @@
 #endif
 #define AX88179A_AUTODETACH_DELAY	(5UL << 8)
 
+/* PBUS register for chip pin detection (undocumented) */
+#define AX88179A_PBUS_CHIP_PIN		0x18C8
+/* USB DC register for suspend readiness check */
+#define AX88179A_USB_DC_SUSPEND		0x1230
+	#define AX88179A_USB_DC_SUSPEND_RDY	0x02
+/* AX88179A/279 default pause watermark values */
+#define AX88179A_PAUSE_LOW		0x04
+#define AX88179A_PAUSE_HIGH		0x10
+/* CDC delay TX default */
+#define AX88179A_CDC_DELAY_DEFAULT	0xA5
+/* New pause control default (OR'd with AX_NEW_PAUSE_EN) */
+#define AX88179A_NEW_PAUSE_DEFAULT	0x28
+/* RX status CDC count per speed */
+#define AX88179A_RX_CDC_FAST		0x78	/* 1G and 100M */
+#define AX88179A_RX_CDC_SLOW		0xFA	/* 10M */
+/* RX data CDC count per speed */
+#define AX88179A_RX_DATA_CDC_FAST	0x40	/* 1G and 100M */
+#define AX88179A_RX_DATA_CDC_SLOW	0xFA	/* 10M */
+/* RX free buffer drain threshold (runtime suspend) */
+#define AX88179A_RX_BUF_THRESHOLD	0x11FF
+/* EP5 error handling register default */
+#define AX88279_EP5_EHR_DEFAULT		0x07
+/* LSO enhance control bits for 2.5G */
+#define AX88279_LSO_ENHANCE_2500	0x1C
+
 #define AX8179A_WAKEUP_SETTING	0x07
 	#define S5_WOL_EN 				0x0004
 	#define S5_WOL_LOW_POWER		0x0020

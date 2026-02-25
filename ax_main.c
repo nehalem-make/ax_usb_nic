@@ -198,7 +198,7 @@ int ax_set_s5_wol(struct ax_device *axdev, u8 enable)
 	if (axdev->chip_version == AX_VERSION_AX88279) {
 		ret = ax_write_cmd(axdev, AX8179A_WAKEUP_SETTING, 8,
 			((enable & (AX_MONITOR_MODE_RWLC | AX_MONITOR_MODE_RWMP)) ? 
-			(S5_WOL_EN | S5_WOL_LOW_POWER | 0x8000) : 0x8000), 0, NULL);
+			(S5_WOL_EN | S5_WOL_LOW_POWER | AX_S5_WOL_APPLY) : AX_S5_WOL_APPLY), 0, NULL);
 	}
 	
 	return ret;

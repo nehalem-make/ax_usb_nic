@@ -415,7 +415,8 @@ static int ax88179a_set_phy_power(struct ax_device *axdev, bool on)
 		u16 reg16;
 
 		netdev_dbg(axdev->netdev, "enabling aggressive interrupt mode\n");
-		ax_write_cmd(axdev, 0x32, 0x3, 0, 0, &reg16);
+		ax_write_cmd(axdev, AX_RX_BULKIN_QIFG,
+			     AX_RX_BULKIN_QIFG_AGGRESSIVE, 0, 0, &reg16);
 	}
 #endif
 	return 0;
@@ -586,7 +587,7 @@ static int ax88179a_hw_init(struct ax_device *axdev)
 #ifdef ENABLE_AX88279
 	if (axdev->chip_version != AX_VERSION_AX88279) {
 		u32 reg32 = 0;
-		ret = ax_read_cmd(axdev, AX88179A_PBUS_REG,0x18C8, 0, 4,
+		ret = ax_read_cmd(axdev, AX88179A_PBUS_REG, AX88179A_PBUS_CHIP_PIN, 0, 4,
 				  &reg32, 1);
 		if (ret < 0)
 			return ret;
@@ -638,13 +639,13 @@ static int ax88179a_hw_init(struct ax_device *axdev)
 	if (ret < 0)
 		return ret;
 
-	reg8 = 0x04;
+	reg8 = AX88179A_PAUSE_LOW;
 	ret = ax_write_cmd(axdev, AX_ACCESS_MAC, AX_PAUSE_WATERLVL_LOW,
 			   1, 1, &reg8);
 	if (ret < 0)
 		return ret;
 
-	reg8 = 0x10;
+	reg8 = AX88179A_PAUSE_HIGH;
 	ret = ax_write_cmd(axdev, AX_ACCESS_MAC, AX_PAUSE_WATERLVL_HIGH,
 			   1, 1, &reg8);
 	if (ret < 0)
@@ -711,7 +712,7 @@ static int ax88179a_hw_init(struct ax_device *axdev)
 	ret = ax_read_cmd(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg8, 1);
 	if (ret < 0)
 		return ret;
-	reg8 &= 0xE0;
+	reg8 &= AX_MONITOR_MODE_MASK;
 	reg8 |= AX_MONITOR_MODE_RWMP;
 	ret = ax_write_cmd(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg8);
 	if (ret < 0)
@@ -852,14 +853,14 @@ static int ax88179a_link_setting(struct ax_device *axdev)
 	if (ret < 0)
 		return ret;
 
-	reg8[0] = 0xA5;
+	reg8[0] = AX88179A_CDC_DELAY_DEFAULT;
 	ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX88179A_MAC_CDC_DELAY_TX,
 				 1, 1, reg8);
 	if (ret < 0)
 		return ret;
 
-	reg8[0] = 0x10;
-	reg8[1] = 0x04;
+	reg8[0] = AX88179A_PAUSE_HIGH;
+	reg8[1] = AX88179A_PAUSE_LOW;
 	ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_PAUSE_WATERLVL_HIGH,
 				2, 2, reg8);
 	if (ret < 0)
@@ -867,7 +868,7 @@ static int ax88179a_link_setting(struct ax_device *axdev)
 
 	medium_mode = AX_MEDIUM_RECEIVE_EN | AX_MEDIUM_RXFLOW_CTRLEN |
 		      AX_MEDIUM_TXFLOW_CTRLEN;
-	reg8[0] = 0x28 | AX_NEW_PAUSE_EN;
+	reg8[0] = AX88179A_NEW_PAUSE_DEFAULT | AX_NEW_PAUSE_EN;
 	ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX88179A_NEW_PAUSE_CTRL,
 			   1, 1, reg8);
 	if (ret < 0)
@@ -876,7 +877,7 @@ static int ax88179a_link_setting(struct ax_device *axdev)
 	switch (link_info->eth_speed) {
 	case ETHER_LINK_1000:
 	case ETHER_LINK_100:
-		reg8[0] = 0x78;
+		reg8[0] = AX88179A_RX_CDC_FAST;
 		reg8[1] = (AX_LSOFC_WCNT_7_ACCESS << 5) | AX_GMII_CRC_APPEND;
 		reg8[2] = 0;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -884,7 +885,7 @@ static int ax88179a_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0x40;
+		reg8[0] = AX88179A_RX_DATA_CDC_FAST;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
 					AX88179A_MAC_RX_DATA_CDC_CNT,
 					1, 1, reg8);
@@ -894,7 +895,7 @@ static int ax88179a_link_setting(struct ax_device *axdev)
 			medium_mode |= AX_MEDIUM_GIGAMODE;
 		break;
 	case ETHER_LINK_10:
-		reg8[0] = 0xFA;
+		reg8[0] = AX88179A_RX_CDC_SLOW;
 		reg8[1] = (AX_LSOFC_WCNT_7_ACCESS << 5) | AX_GMII_CRC_APPEND;
 		reg8[2] = 0xFF;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -902,7 +903,7 @@ static int ax88179a_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0xFA;
+		reg8[0] = AX88179A_RX_DATA_CDC_SLOW;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
 					AX88179A_MAC_RX_DATA_CDC_CNT,
 					1, 1, reg8);
@@ -1124,14 +1125,14 @@ static int ax88279_link_setting(struct ax_device *axdev)
 	if (ret < 0)
 		return ret;
 
-	reg8[0] = 0xA5;
+	reg8[0] = AX88179A_CDC_DELAY_DEFAULT;
 	ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
 				AX88179A_MAC_CDC_DELAY_TX, 1, 1, reg8);
 	if (ret < 0)
 		return ret;
 
-	reg8[0] = 0x10;
-	reg8[1] = 0x04;
+	reg8[0] = AX88179A_PAUSE_HIGH;
+	reg8[1] = AX88179A_PAUSE_LOW;
 	ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
 				AX_PAUSE_WATERLVL_HIGH, 2, 2, reg8);
 	if (ret < 0)
@@ -1143,7 +1144,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 	if (ret < 0)
 		return ret;
 
-	reg8[0] = 0x07;
+	reg8[0] = AX88279_EP5_EHR_DEFAULT;
 	ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX88179A_EP5_EHR, 1, 1,
 				&reg8);
 	if (ret < 0)
@@ -1151,14 +1152,14 @@ static int ax88279_link_setting(struct ax_device *axdev)
 
 	medium_mode = AX_MEDIUM_RECEIVE_EN | AX_MEDIUM_RXFLOW_CTRLEN |
 		      AX_MEDIUM_TXFLOW_CTRLEN;
-	reg8[0] = 0x28 | AX_NEW_PAUSE_EN;
+	reg8[0] = AX88179A_NEW_PAUSE_DEFAULT | AX_NEW_PAUSE_EN;
 	ret = ax_write_cmd(axdev, AX_ACCESS_MAC, AX88179A_NEW_PAUSE_CTRL,
 			   1, 1, reg8);
 	if (ret < 0)
 		return ret;
 	switch (link_info->eth_speed) {
 	case ETHER_LINK_2500:
-		reg8[0] = 0x00;
+		reg8[0] = 0x00;		/* TX pause timing: 2.5G */
 		reg8[1] = 0xF8;
 		reg8[2] = 0x07;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1166,7 +1167,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0x78;
+		reg8[0] = AX88179A_RX_CDC_FAST;
 		reg8[1] = (AX_LSOFC_WCNT_7_ACCESS << 5);
 		reg8[2] = 0;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1174,7 +1175,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0x40;
+		reg8[0] = AX88179A_RX_DATA_CDC_FAST;
 		reg8[1] = AX_MAC_MIQFFCTRL_FORMAT | AX_MAC_MIQFFCTRL_DROP_CRC |
 			  AX_MAC_LSO_ERR_EN;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1189,7 +1190,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = (0x1C) | AX_LSO_ENHANCE_EN;
+		reg8[0] = AX88279_LSO_ENHANCE_2500 | AX_LSO_ENHANCE_EN;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
 					AX88179A_MAC_LSO_ENHANCE_CTRL, 1, 1,
 					&reg8);
@@ -1199,7 +1200,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		medium_mode |= AX_MEDIUM_GIGAMODE;
 		break;
 	case ETHER_LINK_1000:
-		reg8[0] = 0x48;
+		reg8[0] = 0x48;		/* TX pause timing: 1G */
 		reg8[1] = 0xF1;
 		reg8[2] = 0x3E;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1207,7 +1208,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0x78;
+		reg8[0] = AX88179A_RX_CDC_FAST;
 		reg8[1] = (AX_LSOFC_WCNT_7_ACCESS << 5);
 		reg8[2] = 0;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1215,7 +1216,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0x40;
+		reg8[0] = AX88179A_RX_DATA_CDC_FAST;
 		reg8[1] = AX_MAC_MIQFFCTRL_FORMAT | AX_MAC_MIQFFCTRL_DROP_CRC |
 			  AX_MAC_LSO_ERR_EN;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1241,7 +1242,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		medium_mode |= AX_MEDIUM_GIGAMODE;
 		break;
 	case ETHER_LINK_100:
-		reg8[0] = 0x90;
+		reg8[0] = 0x90;		/* TX pause timing: 100M */
 		reg8[1] = 0xE2;
 		reg8[2] = 0x7D;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1249,7 +1250,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0x78;
+		reg8[0] = AX88179A_RX_CDC_FAST;
 		reg8[1] = (AX_LSOFC_WCNT_7_ACCESS << 5);
 		reg8[2] = 0;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1257,7 +1258,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0x40;
+		reg8[0] = AX88179A_RX_DATA_CDC_FAST;
 		reg8[1] = AX_MAC_MIQFFCTRL_FORMAT | AX_MAC_MIQFFCTRL_DROP_CRC |
 			  AX_MAC_LSO_ERR_EN;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1280,7 +1281,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 			return ret;
 		break;
 	case ETHER_LINK_10:
-		reg8[0] = 0x90;
+		reg8[0] = 0x90;		/* TX pause timing: 10M */
 		reg8[1] = 0xE2;
 		reg8[2] = 0x7D;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1288,7 +1289,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0xFA;
+		reg8[0] = AX88179A_RX_CDC_SLOW;
 		reg8[1] = (AX_LSOFC_WCNT_7_ACCESS << 5);
 		reg8[2] = 0xFF;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1296,7 +1297,7 @@ static int ax88279_link_setting(struct ax_device *axdev)
 		if (ret < 0)
 			return ret;
 
-		reg8[0] = 0xFA;
+		reg8[0] = AX88179A_RX_DATA_CDC_SLOW;
 		reg8[1] = AX_MAC_MIQFFCTRL_FORMAT | AX_MAC_MIQFFCTRL_DROP_CRC |
 			  AX_MAC_LSO_ERR_EN;
 		ret = ax_write_cmd_nopm(axdev, AX_ACCESS_MAC,
@@ -1741,16 +1742,16 @@ static int ax88179a_runtime_suspend(struct ax_device *axdev)
 #endif
 #endif
 	while(loop--) {
-		ax_read_cmd_nopm(axdev, AX_ACCESS_MAC, 0x57, 2, 2, &reg16, 0);
-		if (reg16 >= 0x11FF)
+		ax_read_cmd_nopm(axdev, AX_ACCESS_MAC, AX_RX_FREE_BUF_LOW, 2, 2, &reg16, 0);
+		if (reg16 >= AX88179A_RX_BUF_THRESHOLD)
 			break;
 		mdelay(10);
 	};
 	loop = 100;
 	while(loop--) {
 		u8 reg[4];
-		ax_read_cmd_nopm(axdev, AX88179A_USB_DC, 0x1230, 4, 4, reg, 0);
-		if (reg[2] & 0x02)
+		ax_read_cmd_nopm(axdev, AX88179A_USB_DC, AX88179A_USB_DC_SUSPEND, 4, 4, reg, 0);
+		if (reg[2] & AX88179A_USB_DC_SUSPEND_RDY)
 			break;
 		mdelay(10);
 	};
@@ -1764,11 +1765,11 @@ static int ax88179a_runtime_suspend(struct ax_device *axdev)
 	reg16 = AX_RX_CTL_STOP;
 	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_RX_CTL, 2, 2, &reg16);
 
-	reg8 = 0x10;
-	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, 0x53, 1, 1, &reg8);
+	reg8 = AX_MAC_RESET_STROBE_START;
+	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MAC_RESET_STROBE, 1, 1, &reg8);
 
 	reg8 = 0;
-	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, 0x53, 1, 1, &reg8);
+	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MAC_RESET_STROBE, 1, 1, &reg8);
 
 	reg8 = 0;
 	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX88179A_MAC_PATH, 1, 1, &reg8);
@@ -1785,7 +1786,7 @@ static int ax88179a_runtime_suspend(struct ax_device *axdev)
 	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_RX_CTL, 2, 2, &reg16);
 
 	ax_read_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg8, 0);
-	reg8 &= 0xE0;
+	reg8 &= AX_MONITOR_MODE_MASK;
 	reg8 |= AX_MONITOR_MODE_RWLC | AX_MONITOR_MODE_RWMP |
 		AX_MONITOR_MODE_PMETYPE;
 	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg8);
@@ -1847,7 +1848,7 @@ static int ax88179a_runtime_resume(struct ax_device *axdev)
 	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX88179A_MAC_PATH, 1, 1, &reg8);
 
 	ax_read_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg8, 1);
-	reg8 &= 0xE0;
+	reg8 &= AX_MONITOR_MODE_MASK;
 	reg8 |= AX_MONITOR_MODE_RWMP;
 	ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg8);
 

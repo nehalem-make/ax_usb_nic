@@ -265,25 +265,25 @@ int ax88179a_ptp_init(struct ax_device *axdev)
 
 	switch (link_info->eth_speed) {
 	case ETHER_LINK_100:
-		ptp_tx_delay[0] = 0x64;
+		ptp_tx_delay[0] = 0x64;		/* TX delay: 100 ns */
 		ptp_tx_delay[4] = ptpset;
-		ptp_rx_delay[0] = 0x22;
+		ptp_rx_delay[0] = 0x22;		/* RX delay: 290 ns (0x0122) */
 		ptp_rx_delay[1] = 0x01;
 		ptp_rx_delay[4] = ptpset;
 		break;
 	case ETHER_LINK_10:
-		ptp_tx_delay[0] = 0xB7;
+		ptp_tx_delay[0] = 0xB7;	/* TX delay: 4023 ns (0x0FB7) */
 		ptp_tx_delay[1] = 0x0F;
 		ptp_tx_delay[4] = ptpset;
-		ptp_rx_delay[0] = 0xAC;
+		ptp_rx_delay[0] = 0xAC;	/* RX delay: 2732 ns (0x0AAC) */
 		ptp_rx_delay[1] = 0x0A;
 		ptp_rx_delay[4] = ptpset;
 		break;
 	case ETHER_LINK_1000:
 	default:
-		ptp_tx_delay[0] = 0x6E;
+		ptp_tx_delay[0] = 0x6E;	/* TX delay: 110 ns */
 		ptp_tx_delay[4] = ptpset;
-		ptp_rx_delay[0] = 0xE4;
+		ptp_rx_delay[0] = 0xE4;	/* RX delay: 228 ns */
 		ptp_rx_delay[4] = ptpset;
 		break;
 	}
@@ -310,16 +310,16 @@ int ax88179a_ptp_pps_ctrl(struct ax_device *axdev, u8 enable)
 	u32 reg32 = 0;
 	int ret;
 	
-	ret = ax_read_cmd(axdev, AX88179A_PBUS_REG, 0x1894, 0x000F, 4, &reg32, 1);
+	ret = ax_read_cmd(axdev, AX88179A_PBUS_REG, AX88179A_PPS_REG, AX88179A_PPS_INDEX, 4, &reg32, 1);
 	if (ret < 0)
 		return ret;
 
-	reg32 &= ~0x01000000;
+	reg32 &= ~AX88179A_PPS_ENABLE;
 
 	if (enable) 
-		reg32 |= 0x01000000;
+		reg32 |= AX88179A_PPS_ENABLE;
 
-	ret = ax_write_cmd(axdev, AX88179A_PBUS_REG, 0x1894, 0x000F, 4, &reg32);
+	ret = ax_write_cmd(axdev, AX88179A_PBUS_REG, AX88179A_PPS_REG, AX88179A_PPS_INDEX, 4, &reg32);
 	if (ret < 0)
 		return ret;
 	
@@ -332,16 +332,16 @@ int ax88279_ptp_pps_ctrl(struct ax_device *axdev, u8 enable)
 	u32 reg32 = 0;
 	int ret;
 
-	ret = ax_read_cmd(axdev, AX_PBUS_A32, 0xF8C8, 0x000C, 4, &reg32, 1);
+	ret = ax_read_cmd(axdev, AX_PBUS_A32, AX88279_PPS_REG, AX88279_PPS_INDEX, 4, &reg32, 1);
 	if (ret < 0)
 		return ret;
 
-	reg32 &= ~0x00004000;
+	reg32 &= ~AX88279_PPS_ENABLE;
 	
 	if (enable) 
-		reg32 |= 0x00004000;
+		reg32 |= AX88279_PPS_ENABLE;
 
-	ret = ax_write_cmd(axdev, AX_PBUS_A32, 0xF8C8, 0x000C, 4, &reg32);
+	ret = ax_write_cmd(axdev, AX_PBUS_A32, AX88279_PPS_REG, AX88279_PPS_INDEX, 4, &reg32);
 
 	return 0;
 }
@@ -410,8 +410,9 @@ static u8 ax_find_ptp_item(struct ax_device *axdev, struct _ptp_header *ptp,
 			time64 += timestamp_l & 0xFFFFFFFF;
 			memset(&shhwtstamps, 0, sizeof(shhwtstamps));
 			shhwtstamps.hwtstamp = ns_to_ktime(time64);
-			if (ptp->flags & 0x2 ||
-			    (ptp->message_type != 0 && ptp->message_type != 3))
+			if (ptp->flags & PTP_FLAG_TWO_STEP ||
+			    (ptp->message_type != PTP_MSGTYPE_SYNC &&
+			     ptp->message_type != PTP_MSGTYPE_DELAY_REQ))
 				skb_tstamp_tx(skb, &shhwtstamps);
 			netdev_dbg(axdev->netdev, "%s - skb_tstamp_tx return\n", __func__);
 			dev_kfree_skb_any(skb);
@@ -439,7 +440,7 @@ static void ax_tx_check_timestamp(struct ax_device *axdev, struct sk_buff *skb)
 			skb_copy_from_linear_data_offset(skb,
 							 AX_ETHTYPE_OFFSET + 2,
 							 &tmp, 2);
-			vlan_id = ntohs(tmp) & 0xFFF;
+			vlan_id = ntohs(tmp) & VLAN_VID_MASK;
 			vlan_size = 4;
 			skb_copy_from_linear_data_offset(skb,
 							 AX_ETHTYPE_OFFSET + 4,
@@ -661,7 +662,7 @@ static int ax_ptp_clk_read(struct ax_device *axdev, u16 offset, u16 len,
 
 	ret = ax_read_cmd(axdev,
 			   AX_PTP_CLK,
-			   0x0002,
+			   AX_PTP_CLK_READ_WVAL,
 			   offset,
 			   len,
 			   data,
@@ -861,7 +862,7 @@ int ax88279_ptp_init(struct ax_device *axdev)
 			return ret;
 
 		reg32 = AX_PTP_TX_CTRL0_DEFAULT |
-			(0x10 << AX_TXC0_VAL_DELAY_CNT_SHIFT);
+			(AX_PTP_VAL_DELAY_100M << AX_TXC0_VAL_DELAY_CNT_SHIFT);
 		ret = ax_ptp_clk_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
@@ -881,7 +882,7 @@ int ax88279_ptp_init(struct ax_device *axdev)
 			return ret;
 
 		reg32 = AX_PTP_TX_CTRL0_DEFAULT |
-			(0x8 << AX_TXC0_VAL_DELAY_CNT_SHIFT);
+			(AX_PTP_VAL_DELAY_1G << AX_TXC0_VAL_DELAY_CNT_SHIFT);
 		ret = ax_ptp_clk_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
@@ -893,7 +894,7 @@ int ax88279_ptp_init(struct ax_device *axdev)
 			return ret;
 
 		reg32 = AX_PTP_TX_CTRL0_DEFAULT | AX_PTP_TXC0_XGMII_EN |
-			(0x8 << AX_TXC0_VAL_DELAY_CNT_SHIFT);
+			(AX_PTP_VAL_DELAY_1G << AX_TXC0_VAL_DELAY_CNT_SHIFT);
 		ret = ax_ptp_clk_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;

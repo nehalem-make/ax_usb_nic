@@ -193,6 +193,7 @@ typedef int (*usb_write_function)(struct ax_device *axdev, u8 cmd, u16 value,
 #define AX_RX_BULKIN_QTIMR_HIGH			0x30
 #define AX_RX_BULKIN_QSIZE			0x31
 #define AX_RX_BULKIN_QIFG			0x32
+	#define AX_RX_BULKIN_QIFG_AGGRESSIVE	0x03	/* aggressive interrupt mode */
 #define AX_CLK_SELECT			0x33
 	#define AX_CLK_SELECT_BCS		0x01
 	#define AX_CLK_SELECT_ACS		0x02
@@ -226,6 +227,65 @@ typedef int (*usb_write_function)(struct ax_device *axdev, u8 cmd, u16 value,
 #define AX_PAUSE_WATERLVL_HIGH		0x54
 #define AX_PAUSE_WATERLVL_LOW		0x55
 #define AX_RX_FREE_BUF_LOW		0x57
+/* MAC register: suspend/resume reset strobe (undocumented) */
+#define AX_MAC_RESET_STROBE		0x53
+	#define AX_MAC_RESET_STROBE_START	0x10
+/* LED control register */
+#define AX_LEDCTRL			0x73
+/* LED full-duplex/USB3 control bits (written to AX_LEDCTRL) */
+	#define AX_LEDCTRL_LED0_FD		0x01
+	#define AX_LEDCTRL_LED0_USB3		0x02
+	#define AX_LEDCTRL_LED1_FD		0x04
+	#define AX_LEDCTRL_LED1_USB3		0x08
+	#define AX_LEDCTRL_LED2_FD		0x10
+	#define AX_LEDCTRL_LED2_USB3		0x20
+
+/*
+ * Vendor USB commands — bRequest codes for USB control transfers.
+ * No public register specification exists; names are derived from usage.
+ */
+#define AX_USB_DC			0x81	/* USB device control access */
+#define AX_VENDOR_CMD_INIT		0x91	/* Initialization command */
+/* USB DC register offsets (accessed via AX_USB_DC command) */
+	#define AX_USB_DC_INIT		0x0310	/* Hardware init */
+	#define AX_USB_DC_TX_FIFO	0x008c	/* TX FIFO status/control */
+/* TX FIFO status bits (at AX_USB_DC_TX_FIFO) */
+	#define AX_TX_FIFO_BUSY		0x40000000
+	#define AX_TX_FIFO_RESET	0x80000000
+
+/* EEPROM/eFuse layout offsets */
+#define AX_SROM_LED_ADDR		0x42
+#define AX_EEPROM_LED_OLD		0x3C
+#define AX_EFUSE_LED_OLD		0x18
+#define AX_EEPROM_AUTODETACH		0x43
+	#define AX_AUTODETACH_ENABLE	0x0100
+
+/* PHY page for LED register access */
+#define AX_PHY_PAGE_LED			0x2c
+
+/* PHY EEE disable value (page 3, register 25) */
+#define AX_PHY_EEE_DISABLE		0x3246
+
+/* MMD indirect access via GMII_PHY_MACR/GMII_PHY_MAADR */
+#define AX_MMD_AN_DEVAD			0x07	/* = MDIO_MMD_AN */
+#define AX_MMD_AN_EEE_ADV		0x3c	/* = MDIO_AN_EEE_ADV */
+#define AX_MMD_DATA_NOINCR		0x4007	/* devad 7 | data-no-incr */
+
+/* AX88179 default pause watermark values */
+#define AX88179_PAUSE_LOW		0x34
+#define AX88179_PAUSE_HIGH		0x52
+
+/* Old LED mode identifiers (from EEPROM/eFuse) */
+#define AX_LED_MODE_0			0xFF
+#define AX_LED_MODE_1			0xFE
+#define AX_LED_MODE_2			0xFD
+#define AX_LED_MODE_3			0xFC
+
+/* Monitor mode preserve mask (upper 3 bits) */
+#define AX_MONITOR_MODE_MASK		0xE0
+
+/* S5 WoL apply flag */
+#define AX_S5_WOL_APPLY			0x8000
 
 #define GMII_PHY_CONTROL		0x00
 	#define GMII_CONTROL_RESET		0x8000

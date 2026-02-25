@@ -188,12 +188,12 @@ static int ax88179_convert_old_led(struct ax_device *axdev, u8 efuse, void *ledv
 
 	/* loaded the old eFuse LED Mode */
 	if (efuse) {
-		if (ax_read_cmd(axdev, AX_ACCESS_EFUSE, 0x18,
+		if (ax_read_cmd(axdev, AX_ACCESS_EFUSE, AX_EFUSE_LED_OLD,
 				     1, 2, &reg16, 1) < 0)
 			return -EINVAL;
 		ledmode = (u8)(reg16 & 0xFF);
 	} else { /* loaded the old EEprom LED Mode */
-		if (ax_read_cmd(axdev, AX_ACCESS_EEPROM, 0x3C,
+		if (ax_read_cmd(axdev, AX_ACCESS_EEPROM, AX_EEPROM_LED_OLD,
 				     1, 2, &reg16, 1) < 0)
 			return -EINVAL;
 		ledmode = (u8) (reg16 >> 8);
@@ -201,19 +201,19 @@ static int ax88179_convert_old_led(struct ax_device *axdev, u8 efuse, void *ledv
 	netdev_dbg(axdev->netdev, "Old LED Mode = %02X\n", ledmode);
 
 	switch (ledmode) {
-	case 0xFF:
+	case AX_LED_MODE_0:
 		led = LED0_ACTIVE | LED1_LINK_10 | LED1_LINK_100 |
 		      LED1_LINK_1000 | LED2_ACTIVE | LED2_LINK_10 |
 		      LED2_LINK_100 | LED2_LINK_1000 | LED_VALID;
 		break;
-	case 0xFE:
+	case AX_LED_MODE_1:
 		led = LED0_ACTIVE | LED1_LINK_1000 | LED2_LINK_100 | LED_VALID;
 		break;
-	case 0xFD:
+	case AX_LED_MODE_2:
 		led = LED0_ACTIVE | LED1_LINK_1000 | LED2_LINK_100 |
 		      LED2_LINK_10 | LED_VALID;
 		break;
-	case 0xFC:
+	case AX_LED_MODE_3:
 		led = LED0_ACTIVE | LED1_ACTIVE | LED1_LINK_1000 | LED2_ACTIVE |
 		      LED2_LINK_100 | LED2_LINK_10 | LED_VALID;
 		break;
@@ -233,13 +233,13 @@ static void ax88179_Gether_setting(struct ax_device *axdev)
 {
 	u16 reg16;
 
-	reg16 = 0x03;
+	reg16 = GMII_PHY_PAGE_SELECT_PAGE3;
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 			  31, 2, &reg16);
-	reg16 = 0x3246;
+	reg16 = AX_PHY_EEE_DISABLE;
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 			  25, 2, &reg16);
-	reg16 = 0;
+	reg16 = GMII_PHY_PAGE_SELECT_PAGE0;
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 			  31, 2, &reg16);
 }
@@ -263,7 +263,7 @@ static int ax88179_LED_setting(struct ax_device *axdev)
 	}
 
 	if (!ax88179_check_eeprom(axdev)) {
-		value = 0x42;
+		value = AX_SROM_LED_ADDR;
 		if (ax_write_cmd(axdev, AX_ACCESS_MAC, AX_SROM_ADDR,
 				      1, 1, &value) < 0)
 			return -EINVAL;
@@ -303,7 +303,7 @@ static int ax88179_LED_setting(struct ax_device *axdev)
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 			  GMII_PHY_PAGE_SELECT, 2, &reg16);
 
-	reg16 = 0x2c;
+	reg16 = AX_PHY_PAGE_LED;
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 			  GMII_PHYPAGE, 2, &reg16);
 
@@ -357,21 +357,21 @@ static int ax88179_LED_setting(struct ax_device *axdev)
 	/* LED full duplex setting */
 	reg16 = 0;
 	if (ledvalue & LED0_FD)
-		reg16 |= 0x01;
+		reg16 |= AX_LEDCTRL_LED0_FD;
 	else if ((ledvalue & LED0_USB3_MASK) == 0)
-		reg16 |= 0x02;
+		reg16 |= AX_LEDCTRL_LED0_USB3;
 
 	if (ledvalue & LED1_FD)
-		reg16 |= 0x04;
+		reg16 |= AX_LEDCTRL_LED1_FD;
 	else if ((ledvalue & LED1_USB3_MASK) == 0)
-		reg16 |= 0x08;
+		reg16 |= AX_LEDCTRL_LED1_USB3;
 
 	if (ledvalue & LED2_FD) /* LED2_FD */
-		reg16 |= 0x10;
+		reg16 |= AX_LEDCTRL_LED2_FD;
 	else if ((ledvalue & LED2_USB3_MASK) == 0) /* LED2_USB3 */
-		reg16 |= 0x20;
+		reg16 |= AX_LEDCTRL_LED2_USB3;
 
-	ax_write_cmd(axdev, AX_ACCESS_MAC, 0x73, 1, 1, &reg16);
+	ax_write_cmd(axdev, AX_ACCESS_MAC, AX_LEDCTRL, 1, 1, &reg16);
 
 	return 0;
 }
@@ -380,13 +380,13 @@ static void ax88179_EEE_setting(struct ax_device *axdev)
 {
 	u16 reg16;
 	/* Disable */
-	reg16 = 0x07;
+	reg16 = AX_MMD_AN_DEVAD;
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 				GMII_PHY_MACR, 2, &reg16);
-	reg16 = 0x3c;
+	reg16 = AX_MMD_AN_EEE_ADV;
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 				GMII_PHY_MAADR, 2, &reg16);
-	reg16 = 0x4007;
+	reg16 = AX_MMD_DATA_NOINCR;
 	ax_write_cmd(axdev, AX_ACCESS_PHY, AX88179_PHY_ID,
 				GMII_PHY_MACR, 2, &reg16);
 	reg16 = 0x00;
@@ -408,10 +408,10 @@ static int ax88179_AutoDetach(struct ax_device *axdev, int in_pm)
 		fnw = ax_write_cmd_nopm;
 	}
 
-	if (fnr(axdev, AX_ACCESS_EEPROM, 0x43, 1, 2, &reg16, 1) < 0)
+	if (fnr(axdev, AX_ACCESS_EEPROM, AX_EEPROM_AUTODETACH, 1, 2, &reg16, 1) < 0)
 		return 0;
 
-	if ((reg16 == 0xFFFF) || (!(reg16 & 0x0100)))
+	if ((reg16 == 0xFFFF) || (!(reg16 & AX_AUTODETACH_ENABLE)))
 		return 0;
 
 	reg16 = 0;
@@ -434,7 +434,7 @@ static int ax88179_hw_init(struct ax_device *axdev)
 	u8 buf[6] = {0};
 
 	reg32 = 0;
-	ax_write_cmd(axdev, 0x81, 0x310, 0, 4, &reg32);
+	ax_write_cmd(axdev, AX_USB_DC, AX_USB_DC_INIT, 0, 4, &reg32);
 
 	reg16 = 0;
 	ax_write_cmd(axdev, AX_ACCESS_MAC, AX_PHYPWR_RSTCTL, 2, 2, &reg16);
@@ -451,15 +451,15 @@ static int ax88179_hw_init(struct ax_device *axdev)
 	memcpy(buf, &AX88179_BULKIN_SIZE[0], 5);
 	ax_write_cmd(axdev, AX_ACCESS_MAC, AX_RX_BULKIN_QCTRL, 5, 5, buf);
 
-	reg8 = 0x34;
+	reg8 = AX88179_PAUSE_LOW;
 	ax_write_cmd(axdev, AX_ACCESS_MAC, AX_PAUSE_WATERLVL_LOW,
 			  1, 1, &reg8);
 
-	reg8 = 0x52;
+	reg8 = AX88179_PAUSE_HIGH;
 	ax_write_cmd(axdev, AX_ACCESS_MAC, AX_PAUSE_WATERLVL_HIGH,
 			  1, 1, &reg8);
 
-	ax_write_cmd(axdev, 0x91, 0, 0, 0, NULL);
+	ax_write_cmd(axdev, AX_VENDOR_CMD_INIT, 0, 0, 0, NULL);
 
 	reg8 = AX_RXCOE_IP | AX_RXCOE_TCP | AX_RXCOE_UDP |
 	       AX_RXCOE_TCPV6 | AX_RXCOE_UDPV6;
@@ -585,9 +585,9 @@ static int ax88179_link_reset(struct ax_device *axdev)
 	if (reg16 & GMII_PHY_PHYSR_FULL)
 		mode |= AX_MEDIUM_FULL_DUPLEX;
 
-	ax_read_cmd_nopm(axdev, 0x81, 0x8c, 0, 4, &reg32, 1);
+	ax_read_cmd_nopm(axdev, AX_USB_DC, AX_USB_DC_TX_FIFO, 0, 4, &reg32, 1);
 	delay = HZ / 2;
-	if (reg32 & 0x40000000) {
+	if (reg32 & AX_TX_FIFO_BUSY) {
 		unsigned long jtimeout;
 		u16 temp16 = 0;
 
@@ -598,13 +598,13 @@ static int ax88179_link_reset(struct ax_device *axdev)
 
 		jtimeout = jiffies + delay;
 		while (time_before(jiffies, jtimeout)) {
-			ax_read_cmd_nopm(axdev, 0x81, 0x8c, 0, 4, &reg32, 1);
+			ax_read_cmd_nopm(axdev, AX_USB_DC, AX_USB_DC_TX_FIFO, 0, 4, &reg32, 1);
 
-			if (!(reg32 & 0x40000000))
+			if (!(reg32 & AX_TX_FIFO_BUSY))
 				break;
 
-			reg32 = 0x80000000;
-			ax_write_cmd(axdev, 0x81, 0x8c, 0, 4, &reg32);
+			reg32 = AX_TX_FIFO_RESET;
+			ax_write_cmd(axdev, AX_USB_DC, AX_USB_DC_TX_FIFO, 0, 4, &reg32);
 		}
 
 		temp16 = AX_RX_CTL_DROPCRCERR | AX_RX_CTL_START |
