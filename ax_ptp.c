@@ -384,7 +384,7 @@ static u8 ax_find_ptp_item(struct ax_device *axdev, struct _ptp_header *ptp,
 	int i, read_ptr;
 
 	read_ptr = ptp_cfg->ptp_head;
-	netdev_dbg(axdev->netdev, "%s - ptp_head: %d", __func__, read_ptr);
+	netdev_dbg(axdev->netdev, "%s - ptp_head: %d\n", __func__, read_ptr);
 
 	if (axdev->chip_version == AX_VERSION_AX88179A_772D)
 		sequence_id = ntohs(ptp->sequence_id) & 0xFF;
@@ -413,7 +413,7 @@ static u8 ax_find_ptp_item(struct ax_device *axdev, struct _ptp_header *ptp,
 			if (ptp->flags & 0x2 ||
 			    (ptp->message_type != 0 && ptp->message_type != 3))
 				skb_tstamp_tx(skb, &shhwtstamps);
-			netdev_dbg(axdev->netdev, "%s - skb_tstamp_tx return", __func__);
+			netdev_dbg(axdev->netdev, "%s - skb_tstamp_tx return\n", __func__);
 			dev_kfree_skb_any(skb);
 			return 0;
 		}
@@ -468,8 +468,8 @@ static void ax_tx_check_timestamp(struct ax_device *axdev, struct sk_buff *skb)
 
 		ptp_item = ax_find_ptp_item(axdev, &ptp, skb);
 		if (ptp_item == AX_PTP_QUEUE_SIZE) {
-			dev_err(&axdev->intf->dev,
-				"Not found item from PTP queue");
+			netdev_err(axdev->netdev,
+				   "Not found item from PTP queue\n");
 			return;
 		}
 	}
@@ -559,8 +559,8 @@ static int ax_ptp_ts_read_cmd_sync(struct ax_device *axdev)
 				      0, 0, buf, size,
 				      USB_CTRL_GET_TIMEOUT);
 		if (ret < 0) {
-			dev_dbg(&axdev->intf->dev,
-				"PTP sync read failed: %d\n", ret);
+			netdev_dbg(axdev->netdev,
+				   "PTP sync read failed: %d\n", ret);
 			goto out;
 		}
 
@@ -578,13 +578,13 @@ static int ax_ptp_ts_read_cmd_sync(struct ax_device *axdev)
 				if (ptp_cfg->ptp_tail == AX_PTP_QUEUE_SIZE)
 					ptp_cfg->ptp_tail = 0;
 				ptp_cfg->num_items++;
-				netdev_dbg(axdev->netdev, "ptp_tail: %ld, ptp_head: %ld, num_items: %ld",
+				netdev_dbg(axdev->netdev, "ptp_tail: %ld, ptp_head: %ld, num_items: %ld\n",
 					   ptp_cfg->ptp_tail, ptp_cfg->ptp_head, ptp_cfg->num_items);
-				netdev_dbg(axdev->netdev, "status: %d", temp_ptp_info[i].status);
-				netdev_dbg(axdev->netdev, "type: 0x%02x", temp_ptp_info[i].msg_type);
-				netdev_dbg(axdev->netdev, "s_id: 0x%04x", temp_ptp_info[i].sequence_id);
-				netdev_dbg(axdev->netdev, "nsec: 0x%08x", temp_ptp_info[i].nsec);
-				netdev_dbg(axdev->netdev, " sec: 0x%04x%08x", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
+				netdev_dbg(axdev->netdev, "status: %d\n", temp_ptp_info[i].status);
+				netdev_dbg(axdev->netdev, "type: 0x%02x\n", temp_ptp_info[i].msg_type);
+				netdev_dbg(axdev->netdev, "s_id: 0x%04x\n", temp_ptp_info[i].sequence_id);
+				netdev_dbg(axdev->netdev, "nsec: 0x%08x\n", temp_ptp_info[i].nsec);
+				netdev_dbg(axdev->netdev, " sec: 0x%04x%08x\n", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
 				count++;
 			}
 		}
@@ -597,8 +597,8 @@ static int ax_ptp_ts_read_cmd_sync(struct ax_device *axdev)
 	}
 
 	if (count == 0)
-		dev_dbg(&axdev->intf->dev,
-			"PTP timestamp not available after %d retries\n",
+		netdev_dbg(axdev->netdev,
+			   "PTP timestamp not available after %d retries\n",
 			EP0_GET_TIMESTAMP_RETRY);
 
 	ax_tx_timestamp(axdev);
@@ -974,14 +974,13 @@ static void ax88279_read_ts_callback(struct urb *urb)
 	ptp_cfg = axdev->ptp_cfg;
 
 	if (urb->status < 0) {
-		dev_err(&axdev->intf->dev,
-			"failed get ts (%d)", urb->status);
+		netdev_err(axdev->netdev, "failed get ts (%d)\n", urb->status);
 		goto out;
 	}
-	netdev_dbg(axdev->netdev, "EP4 Valid: 0x%x", ptp_cfg->ep4_buf[AX_PTP_EP4_SIZE - 1]);
+	netdev_dbg(axdev->netdev, "EP4 Valid: 0x%x\n", ptp_cfg->ep4_buf[AX_PTP_EP4_SIZE - 1]);
 	index = (ptp_cfg->ep4_buf[AX_PTP_EP4_SIZE - 1] & AX_TS_SEG_1) ?
 		0 : (AX_PTP_INFO_SIZE * AX_PTP_HW_QUEUE_SIZE);
-	netdev_dbg(axdev->netdev, "index: %d", index);
+	netdev_dbg(axdev->netdev, "index: %d\n", index);
 	temp_ptp_info = (struct _ax_ptp_info *)&ptp_cfg->ep4_buf[index];
 	for (i = 0; i < AX_PTP_HW_QUEUE_SIZE; i++) {
 		if (temp_ptp_info[i].status) {
@@ -990,13 +989,13 @@ static void ax88279_read_ts_callback(struct urb *urb)
 			if (ptp_cfg->ptp_tail == AX_PTP_QUEUE_SIZE)
 				ptp_cfg->ptp_tail = 0;
 			ptp_cfg->num_items++;
-				netdev_dbg(axdev->netdev, "ptp_tail: %ld, ptp_head: %ld, num_items: %ld",
+				netdev_dbg(axdev->netdev, "ptp_tail: %ld, ptp_head: %ld, num_items: %ld\n",
 					   ptp_cfg->ptp_tail, ptp_cfg->ptp_head, ptp_cfg->num_items);
-				netdev_dbg(axdev->netdev, "status: %d", temp_ptp_info[i].status);
-				netdev_dbg(axdev->netdev, "type: 0x%02x", temp_ptp_info[i].msg_type);
-				netdev_dbg(axdev->netdev, "s_id: 0x%04x", temp_ptp_info[i].sequence_id);
-				netdev_dbg(axdev->netdev, "nsec: 0x%08x", temp_ptp_info[i].nsec);
-				netdev_dbg(axdev->netdev, " sec: 0x%04x%08x", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
+				netdev_dbg(axdev->netdev, "status: %d\n", temp_ptp_info[i].status);
+				netdev_dbg(axdev->netdev, "type: 0x%02x\n", temp_ptp_info[i].msg_type);
+				netdev_dbg(axdev->netdev, "s_id: 0x%04x\n", temp_ptp_info[i].sequence_id);
+				netdev_dbg(axdev->netdev, "nsec: 0x%08x\n", temp_ptp_info[i].nsec);
+				netdev_dbg(axdev->netdev, " sec: 0x%04x%08x\n", temp_ptp_info[i].sec_h, temp_ptp_info[i].sec_l);
 		}
 	}
 
@@ -1040,7 +1039,7 @@ int ax88279_start_get_ts(struct ax_device *axdev)
 
 	ret = ax88279_submit_ts(axdev);
 	if (ret < 0)
-		dev_err(&axdev->intf->dev, "Failed to submit EP4 for TS\n");
+		netdev_err(axdev->netdev, "Failed to submit EP4 for TS\n");
 
 	return ret;
 }
@@ -1089,7 +1088,7 @@ int ax_ptp_register(struct ax_device *axdev)
 	ptp_cfg->ptp_clock = ptp_clock_register(&ptp_cfg->ptp_caps,
 						&axdev->udev->dev);
 	if (IS_ERR(ptp_cfg->ptp_clock)) {
-		dev_err(&axdev->intf->dev, "ptp_clock_register failed\n");
+		netdev_err(axdev->netdev, "ptp_clock_register failed\n");
 		ret = PTR_ERR(ptp_cfg->ptp_clock);
 		goto fail;
 	}

@@ -414,7 +414,7 @@ static int ax88179a_set_phy_power(struct ax_device *axdev, bool on)
 	if (on) {
 		u16 reg16;
 
-		dev_dbg(&axdev->intf->dev, "enabling aggressive interrupt mode\n");
+		netdev_dbg(axdev->netdev, "enabling aggressive interrupt mode\n");
 		ax_write_cmd(axdev, 0x32, 0x3, 0, 0, &reg16);
 	}
 #endif

@@ -480,9 +480,9 @@ static int __asix_read_cmd(struct ax_device *axdev, u8 cmd, u16 value,
 		 USB_RECIP_DEVICE, value, index, data, size);
 
 	if (unlikely(ret < 0))
-		dev_warn(&axdev->intf->dev,
-			 "Failed to read reg %04X_%04X_%04X_%04X (err %d)",
-			 cmd, value, index, size, ret);
+		netdev_warn(axdev->netdev,
+			    "Failed to read reg index 0x%04x: %d\n",
+			    index, ret);
 
 	return ret;
 }
@@ -502,9 +502,9 @@ static int __asix_write_cmd(struct ax_device *axdev, u8 cmd, u16 value,
 		 USB_RECIP_DEVICE, value, index, data, size);
 
 	if (unlikely(ret < 0))
-		dev_warn(&axdev->intf->dev,
-			 "Failed to write reg %04X_%04X_%04X_%04X (err %d)",
-			 cmd, value, index, size, ret);
+		netdev_warn(axdev->netdev,
+			    "Failed to write reg index 0x%04x: %d\n",
+			    index, ret);
 
 	return ret;
 }
@@ -603,7 +603,7 @@ static void ax_async_write_callback(struct urb *urb)
 
 	if (urb->status < 0)
 		dev_err(&asyncdata->axdev->intf->dev,
-			"ax_async_write_callback() failed with %d",
+			"ax_async_write_callback() failed with %d\n",
 			urb->status);
 
 	kfree(asyncdata->req);
@@ -623,7 +623,7 @@ int ax_write_cmd_async(struct ax_device *axdev, u8 cmd, u16 value, u16 index,
 	urb = usb_alloc_urb(0, GFP_ATOMIC);
 	if (urb == NULL) {
 		netdev_err(axdev->netdev,
-			   "Error allocating URB in %s!", __func__);
+			   "Error allocating URB in %s!\n", __func__);
 		return -ENOMEM;
 	}
 
@@ -665,7 +665,7 @@ int ax_write_cmd_async(struct ax_device *axdev, u8 cmd, u16 value, u16 index,
 	status = usb_submit_urb(urb, GFP_ATOMIC);
 	if (status < 0) {
 		netdev_err(axdev->netdev,
-			   "Error submitting the control message: status=%d",
+			   "Error submitting the control message: status=%d\n",
 			   status);
 		kfree(req);
 		kfree(asyncdata);
@@ -1718,7 +1718,7 @@ int ax_get_mac_pass(struct ax_device *axdev, u8 *mac)
 		return -EOPNOTSUPP;
 	status = efi.get_variable(name, &guid, &attr, &data_size, &macpass);
 	if (status != EFI_SUCCESS) {
-		netdev_err(axdev->netdev, "Getting variable failed.(%ld)",
+		netdev_err(axdev->netdev, "Getting variable failed (%ld)\n",
 			   status);
 		return status;
 	}
@@ -1802,12 +1802,12 @@ static int ax_get_mac_address(struct ax_device *axdev)
 
 	if (ax_read_cmd(axdev, AX_ACCESS_MAC, AX_NODE_ID, ETH_ALEN,
 			ETH_ALEN, addr.sa_data, 0) < 0) {
-		dev_err(&axdev->intf->dev, "Failed to read MAC address");
+		netdev_err(axdev->netdev, "Failed to read MAC address\n");
 		return -ENODEV;
 	}
 
 	if (ax_check_ether_addr(axdev, &addr))
-		dev_warn(&axdev->intf->dev, "Found invalid MAC address value");
+		netdev_warn(axdev->netdev, "Found invalid MAC address value\n");
 
 	ax_get_mac_pass(axdev, addr.sa_data);
 	
@@ -1817,7 +1817,7 @@ static int ax_get_mac_address(struct ax_device *axdev)
 
 	if (ax_write_cmd(axdev, AX_ACCESS_MAC, AX_NODE_ID, ETH_ALEN,
 			ETH_ALEN, addr.sa_data) < 0) {
-		dev_err(&axdev->intf->dev, "Failed to write MAC address");
+		netdev_err(axdev->netdev, "Failed to write MAC address\n");
 		return -ENODEV;
 	}
 
