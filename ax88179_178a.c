@@ -817,7 +817,7 @@ static int ax88179_bind(struct ax_device *axdev)
 #else
 	axdev->max_mtu = (9 * 1024);
 #endif
-	axdev->tx_casecade_size = TX_CASECADES_SIZE;
+	axdev->tx_cascade_size = TX_CASCADE_SIZE;
 	axdev->gso_max_size = AX_GSO_DEFAULT_SIZE;
 	axdev->mii.supports_gmii = 1;
 	axdev->mii.dev = netdev;
@@ -962,7 +962,7 @@ static int ax88179_tx_fixup(struct ax_device *axdev, struct tx_desc *desc)
 	tx_data = desc->head;
 	desc->skb_num = 0;
 	desc->skb_len = 0;
-	remain = axdev->tx_casecade_size;
+	remain = axdev->tx_cascade_size;
 
 	while (remain >= ETH_ZLEN + 8) {
 		struct sk_buff *skb;
@@ -1001,7 +1001,7 @@ static int ax88179_tx_fixup(struct ax_device *axdev, struct tx_desc *desc)
 		tx_data = __tx_buf_align(tx_data, axdev->tx_align_len);
 		if (*tx_hdr2 > 0)
 			break;
-		remain = axdev->tx_casecade_size -
+		remain = axdev->tx_cascade_size -
 			 (int)((void *)tx_data - desc->head);
 	}
 
@@ -1187,12 +1187,7 @@ static int ax88179_system_resume(struct ax_device *axdev)
 static int ax88179_runtime_suspend(struct ax_device *axdev)
 {
        u16 reg16;
-#if 0
-       ax_read_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg16,
-                        1);
-       reg16 &= ~AX_MONITOR_MODE_RWLC;
-       ax_write_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MONITOR_MODE, 1, 1, &reg16);
-#endif
+
        ax_read_cmd_nopm(axdev, AX_ACCESS_MAC, AX_MEDIUM_STATUS_MODE, 2, 2,
                         &reg16, 1);
        reg16 &= ~AX_MEDIUM_RECEIVE_EN;

@@ -18,8 +18,13 @@
 #define __ASIX_IOCTL_H
 
 #ifdef ENABLE_IOCTL_DEBUG
+#ifdef __KERNEL__
+#define DEBUG_PRINT(fmt, args...) printk(KERN_DEBUG fmt, ## args)
+#define DEBUG_PRINTK(fmt, args...) printk(KERN_DEBUG fmt, ## args)
+#else
 #define DEBUG_PRINT(fmt, args...) printf(fmt, ## args)
-#define DEBUG_PRINTK(fmt, args...) printk(fmt, ## args)
+#define DEBUG_PRINTK(fmt, args...)
+#endif
 #else
 #define DEBUG_PRINT(fmt, args...)
 #define DEBUG_PRINTK(fmt, args...)
@@ -65,16 +70,16 @@
 #define IEEE_10FF			7
 #define IEEE_10MDI			8
 
-#define ERR_FALSH_WRITE_EN		1
-#define ERR_FALSH_WRITE_DIS		2
-#define ERR_FALSH_ERASE_ALL		3
-#define ERR_FALSH_WRITE			4
-#define ERR_FALSH_READ			5
+#define ERR_FLASH_WRITE_EN		1
+#define ERR_FLASH_WRITE_DIS		2
+#define ERR_FLASH_ERASE_ALL		3
+#define ERR_FLASH_WRITE			4
+#define ERR_FLASH_READ			5
 #define ERR_EFUSE_READ			6
 #define ERR_EFUSE_WRITE			7
 #define ERR_IEEE_INVALID_CHIP		8
 #define ERR_BOOT_CODE			9
-#define ERR_FALSH_ERASE_SECTOR	10
+#define ERR_FLASH_ERASE_SECTOR	10
 
 #define USB_READ_OPS			0
 #define USB_WRITE_OPS			1

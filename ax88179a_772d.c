@@ -269,7 +269,7 @@ static int ax88179a_set_coalesce(struct net_device *netdev,
 
 #ifdef ENABLE_PTP_FUNC
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
-static int ax88179a_set_wol_get_ts_info
+static int ax88179a_get_ts_info
 (struct net_device *dev, struct kernel_ethtool_ts_info *info)
 {
 	struct ax_device *axdev = (struct ax_device *)netdev_priv(dev);
@@ -294,7 +294,7 @@ static int ax88179a_set_wol_get_ts_info
 	return 0;
 }
 #else
-static int ax88179a_set_wol_get_ts_info
+static int ax88179a_get_ts_info
 (struct net_device *dev, struct ethtool_ts_info *info)
 {
 	struct ax_device *axdev = (struct ax_device *)netdev_priv(dev);
@@ -352,7 +352,7 @@ const struct ethtool_ops ax88179a_ethtool_ops = {
 	.get_regs_len	= ax_get_regs_len,
 	.get_regs	= ax_get_regs,
 #ifdef ENABLE_PTP_FUNC
-	.get_ts_info	= ax88179a_set_wol_get_ts_info,
+	.get_ts_info	= ax88179a_get_ts_info,
 #else
 	.get_ts_info	= ethtool_op_get_ts_info,
 #endif
@@ -386,7 +386,7 @@ const struct ethtool_ops ax88279_ethtool_ops = {
 	.get_regs_len	= ax_get_regs_len,
 	.get_regs	= ax_get_regs,
 #ifdef ENABLE_PTP_FUNC
-	.get_ts_info	= ax88179a_set_wol_get_ts_info,
+	.get_ts_info	= ax88179a_get_ts_info,
 #else
 	.get_ts_info	= ethtool_op_get_ts_info,
 #endif
@@ -450,7 +450,7 @@ int ax88179a_write_flash(struct ax_device *axdev,
 	ret = ax_write_cmd(axdev, AX88179A_FLASH_WEN, 0, 0, 0, NULL);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash write enable failed");
-		info->flash.status = -ERR_FALSH_WRITE_EN;
+		info->flash.status = -ERR_FLASH_WRITE_EN;
 		goto out;
 	}
 
@@ -471,7 +471,7 @@ int ax88179a_write_flash(struct ax_device *axdev,
 		if (ret < 0) {
 			netdev_err(axdev->netdev,
 				   "Flash write offset: 0x%x failed", i);
-			info->flash.status = -ERR_FALSH_WRITE;
+			info->flash.status = -ERR_FLASH_WRITE;
 			goto out;
 		}
 	}
@@ -479,7 +479,7 @@ int ax88179a_write_flash(struct ax_device *axdev,
 	ret = ax_write_cmd(axdev, AX88179A_FLASH_WDIS, 0, 0, 0, NULL);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash write disable failed");
-		info->flash.status = -ERR_FALSH_WRITE_DIS;
+		info->flash.status = -ERR_FLASH_WRITE_DIS;
 		return ret;
 	}
 out:
@@ -510,7 +510,7 @@ int ax88179a_read_flash(struct ax_device *axdev, struct _ax_ioctl_command *info)
 		if (ret < 0) {
 			netdev_err(axdev->netdev,
 				   "Flash read offset: 0x%x failed", i);
-			info->flash.status = -ERR_FALSH_READ;
+			info->flash.status = -ERR_FLASH_READ;
 			break;
 		}
 
@@ -614,24 +614,24 @@ int ax88179a_erase_flash(struct ax_device *axdev,
 	ret = ax_write_cmd(axdev, AX88179A_FLASH_WEN, 0, 0, 0, NULL);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash write enable failed");
-		info->flash.status = -ERR_FALSH_WRITE_EN;
+		info->flash.status = -ERR_FLASH_WRITE_EN;
 		return ret;
 	}
 
 	ret = usb_control_msg(axdev->udev, usb_sndctrlpipe(axdev->udev, 0),
-			      AX88179A_FLASH_EARSE_ALL,
+			      AX88179A_FLASH_ERASE_ALL,
 			      USB_DIR_OUT | USB_TYPE_VENDOR | USB_RECIP_DEVICE,
 			      0, 0, NULL, 0, 300000);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash erase all failed");
-		info->flash.status = -ERR_FALSH_ERASE_ALL;
+		info->flash.status = -ERR_FLASH_ERASE_ALL;
 		return ret;
 	}
 
 	ret = ax_write_cmd(axdev, AX88179A_FLASH_WDIS, 0, 0, 0, NULL);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash write disable failed");
-		info->flash.status = -ERR_FALSH_WRITE_DIS;
+		info->flash.status = -ERR_FLASH_WRITE_DIS;
 		return ret;
 	}
 
@@ -648,7 +648,7 @@ int ax88179a_erase_sector_flash(struct ax_device *axdev,
 	ret = ax_write_cmd(axdev, AX88179A_FLASH_WEN, 0, 0, 0, NULL);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash write enable failed");
-		info->flash.status = -ERR_FALSH_WRITE_EN;
+		info->flash.status = -ERR_FLASH_WRITE_EN;
 		return ret;
 	}
 
@@ -658,14 +658,14 @@ int ax88179a_erase_sector_flash(struct ax_device *axdev,
 			      (info->flash.offset >> 16) & 0xFFFF, info->flash.offset & 0xFFFF, NULL, 0, 300000);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash erase sector failed");
-		info->flash.status = -ERR_FALSH_ERASE_ALL;
+		info->flash.status = -ERR_FLASH_ERASE_ALL;
 		return ret;
 	}
 
 	ret = ax_write_cmd(axdev, AX88179A_FLASH_WDIS, 0, 0, 0, NULL);
 	if (ret < 0) {
 		netdev_err(axdev->netdev, "Flash write disable failed");
-		info->flash.status = -ERR_FALSH_WRITE_DIS;
+		info->flash.status = -ERR_FLASH_WRITE_DIS;
 		return ret;
 	}
 
@@ -1047,7 +1047,7 @@ static int ax88179a_set_phy_power(struct ax_device *axdev, bool on)
 	if (on) {
 		u16 reg16;
 
-		printk("ENABLE_INT_AGGRESSIVE");
+		dev_dbg(&axdev->intf->dev, "enabling aggressive interrupt mode\n");
 		ax_write_cmd(axdev, 0x32, 0x3, 0, 0, &reg16);
 	}
 #endif
@@ -1114,7 +1114,7 @@ static int ax88179a_bind(struct ax_device *axdev)
 #else
 	axdev->max_mtu = (9 * 1024);
 #endif
-	axdev->tx_casecade_size = TX_CASECADES_SIZE;
+	axdev->tx_cascade_size = TX_CASCADE_SIZE;
 	axdev->gso_max_size = AX_GSO_DEFAULT_SIZE;
 	axdev->mii.supports_gmii = true;
 	axdev->mii.dev = netdev;
@@ -2167,7 +2167,7 @@ static int ax88279_link_reset(struct ax_device *axdev)
 	return 0;
 }
 #endif
-inline void ax88179a_rx_checksum(struct sk_buff *skb, void *pkt_hdr)
+static inline void ax88179a_rx_checksum(struct sk_buff *skb, void *pkt_hdr)
 {
 	struct _179a_rx_pkt_header *hdr = (struct _179a_rx_pkt_header *)pkt_hdr;
 
@@ -2314,7 +2314,7 @@ static int ax88179a_tx_fixup(struct ax_device *axdev, struct tx_desc *desc)
 	tx_data = desc->head;
 	desc->skb_num = 0;
 	desc->skb_len = 0;
-	remain = axdev->tx_casecade_size;
+	remain = axdev->tx_cascade_size;
 
 	while (remain >= (ETH_ZLEN + AX88179A_TX_HEADER_SIZE)) {
 		struct sk_buff *skb;
@@ -2373,7 +2373,7 @@ static int ax88179a_tx_fixup(struct ax_device *axdev, struct tx_desc *desc)
 		if (tx_hdr->max_seg_size)
 			break;
 
-		remain = axdev->tx_casecade_size -
+		remain = axdev->tx_cascade_size -
 			 (int)((void *)tx_data - desc->head);
 	}
 

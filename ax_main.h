@@ -103,7 +103,7 @@ typedef int (*usb_write_function)(struct ax_device *axdev, u8 cmd, u16 value,
 #define INTBUFSIZE		8
 #define TX_ALIGN		4
 #define RX_ALIGN		8
-#define TX_CASECADES_SIZE	AX_GSO_DEFAULT_SIZE
+#define TX_CASCADE_SIZE	AX_GSO_DEFAULT_SIZE
 
 #define AX_TX_HEADER_LEN	8
 #define AX_TX_TIMEOUT		(5 * HZ)
@@ -473,7 +473,7 @@ struct ax_device {
 	u8 link;
 	u16 rxctl;
 	u8 m_filter[8];
-	u32 tx_casecade_size;
+	u32 tx_cascade_size;
 	u32 gso_max_size;
 	u8 fw_version[4];
 
