@@ -17,6 +17,7 @@ ENABLE_QUEUE_PRIORITY = n
 obj-m := $(TARGET).o
 $(TARGET)-objs := ax_main.o ax88179_178a.o ax88179a_772d.o
 EXTRA_CFLAGS = -fno-pie
+ccflags-y += -DENABLE_PTP_FUNC
 TOOL_EXTRA_CFLAGS = -Werror
 
 ifeq ($(ENABLE_IOCTL_DEBUG), y)
@@ -53,7 +54,6 @@ endif
 
 ifeq ($(ENABLE_PTP_FUNC), y)
 	$(TARGET)-objs += ax_ptp.o
-	EXTRA_CFLAGS += -DENABLE_PTP_FUNC
 ifeq ($(ENABLE_PTP_DEBUG), y)
 	EXTRA_CFLAGS += -DENABLE_PTP_DEBUG
 endif
@@ -63,7 +63,7 @@ ifeq ($(ENABLE_QUEUE_PRIORITY), y)
 	EXTRA_CFLAGS += -DENABLE_QUEUE_PRIORITY
 endif
 
-	EXTRA_CFLAGS += -DENABLE_AX88279
+ccflags-y += -DENABLE_AX88279
 
 ifneq (,$(filter $(SUBLEVEL),14 15 16 17 18 19 20 21))
 MDIR	= kernel/drivers/usb/net
