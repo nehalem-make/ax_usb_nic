@@ -441,9 +441,7 @@ struct ax_device {
 	struct usb_interface *intf;
 	struct net_device *netdev;
 	const struct driver_info *driver_info;
-#ifndef ENABLE_RX_TASKLET
 	struct napi_struct napi;
-#endif
 	struct urb *intr_urb;
 	struct tx_desc tx_list[32];
 	struct rx_desc rx_list[32];
@@ -454,12 +452,6 @@ struct ax_device {
 	struct delayed_work schedule;
 	struct mii_if_info mii;
 	struct mutex control;
-#ifdef ENABLE_TX_TASKLET
-	struct tasklet_struct tx_tl;
-#endif
-#ifdef ENABLE_RX_TASKLET
-	struct tasklet_struct rx_tl;
-#endif
 
 	int intr_interval;
 	u32 saved_wolopts;

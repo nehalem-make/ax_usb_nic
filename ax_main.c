@@ -867,11 +867,7 @@ static void ax_read_bulk_callback(struct urb *urb)
 		spin_lock(&axdev->rx_lock);
 		list_add_tail(&desc->list, &axdev->rx_done);
 		spin_unlock(&axdev->rx_lock);
-#ifdef ENABLE_RX_TASKLET
-		tasklet_schedule(&axdev->rx_tl);
-#else
 		napi_schedule(&axdev->napi);
-#endif
 		return;
 	case -ESHUTDOWN:
 		ax_set_unplug(axdev);
@@ -946,11 +942,7 @@ void ax_write_bulk_callback(struct urb *urb)
 		return;
 
 	if (ax_check_tx_queue_not_empty(axdev) >= 0)
-#ifdef ENABLE_TX_TASKLET
-		tasklet_schedule(&axdev->tx_tl);
-#else
 		napi_schedule(&axdev->napi);
-#endif
 }
 
 static void ax_intr_callback(struct urb *urb)
@@ -1278,30 +1270,13 @@ static void ax_tx_bottom(struct ax_device *axdev)
 		}
 	} while (ret == 0);
 }
-#ifdef ENABLE_TX_TASKLET
-#if KERNEL_VERSION(5,10,0) > LINUX_VERSION_CODE
-static void ax_bottom_half(unsigned long t)
-{
-	struct ax_device *axdev = (struct ax_device *)t;
-#else
-static void ax_bottom_half(struct tasklet_struct *t)
-{
-	struct ax_device *axdev = from_tasklet(axdev, t, tx_tl);
-#endif
-
-#else
 static void ax_bottom_half(struct ax_device *axdev)
 {
-#endif
 	if (test_bit(AX_UNPLUG, &axdev->flags) ||
 	    !test_bit(AX_ENABLE, &axdev->flags) ||
 	    !netif_carrier_ok(axdev->netdev))
 		return;
-#ifdef ENABLE_TX_TASKLET
-	clear_bit(AX_SCHEDULE_TASKLET_TX, &axdev->flags);
-#else
 	clear_bit(AX_SCHEDULE_NAPI, &axdev->flags);
-#endif
 
 	ax_tx_bottom(axdev);
 }
@@ -1311,9 +1286,7 @@ static int ax_rx_bottom(struct ax_device *axdev, int budget)
 	unsigned long flags;
 	struct list_head *cursor, *next, rx_queue;
 	int ret = 0, work_done = 0;
-#ifndef ENABLE_RX_TASKLET
 	struct napi_struct *napi = &axdev->napi;
-#endif
 	struct net_device *netdev = axdev->netdev;
 	struct net_device_stats *stats = ax_get_stats(netdev);
 
@@ -1326,11 +1299,7 @@ static int ax_rx_bottom(struct ax_device *axdev, int budget)
 				break;
 
 			pkt_len = skb->len;
-#ifdef ENABLE_RX_TASKLET
-			netif_receive_skb(skb);
-#else
 			napi_gro_receive(napi, skb);
-#endif
 			work_done++;
 			stats->rx_packets++;
 			stats->rx_bytes += pkt_len;
@@ -1406,11 +1375,7 @@ int ax_submit_rx(struct ax_device *dev, struct rx_desc *desc, gfp_t mem_flags)
 
 		netif_err(dev, rx_err, dev->netdev,
 			  "Couldn't submit rx[%p], ret = %d\n", desc, ret);
-#ifdef ENABLE_RX_TASKLET
-		tasklet_schedule(&dev->rx_tl);
-#else
 		napi_schedule(&dev->napi);
-#endif
 	}
 
 	return ret;
@@ -1418,56 +1383,30 @@ int ax_submit_rx(struct ax_device *dev, struct rx_desc *desc, gfp_t mem_flags)
 
 static inline int __ax_poll(struct ax_device *axdev, int budget)
 {
-#ifndef ENABLE_RX_TASKLET
 	struct napi_struct *napi = &axdev->napi;
-#endif
 	int work_done;
 
 	work_done = ax_rx_bottom(axdev, budget);
-#ifndef ENABLE_TX_TASKLET
 	ax_bottom_half(axdev);
-#endif
 
 	if (work_done < budget) {
-#ifndef ENABLE_RX_TASKLET
 #if KERNEL_VERSION(4, 10, 0) > LINUX_VERSION_CODE
 		napi_complete_done(napi, work_done);
 #else
 		if (!napi_complete_done(napi, work_done))
 			return work_done;
 #endif
-#endif
 		if (!list_empty(&axdev->rx_done))
-#ifdef ENABLE_RX_TASKLET
-			tasklet_schedule(&axdev->rx_tl);
-#else
 			napi_schedule(napi);
-#endif
 
-#ifndef ENABLE_TX_TASKLET
 		else if (ax_check_tx_queue_not_empty(axdev) >= 0 &&
 			 !list_empty(&axdev->tx_free))
 			napi_schedule(napi);
-#endif
 	}
 
 	return work_done;
 }
 
-#ifdef ENABLE_RX_TASKLET
-#if KERNEL_VERSION(5,10,0) > LINUX_VERSION_CODE
-static void ax_poll(unsigned long t)
-{
-	struct ax_device *axdev = (struct ax_device *)t;
-#else
-static void ax_poll(struct tasklet_struct *t)
-{
-	struct ax_device *axdev = from_tasklet(axdev, t, rx_tl);
-#endif
-	__ax_poll(axdev, 256);
-}
-
-#else
 
 static int ax_poll(struct napi_struct *napi, int budget)
 {
@@ -1475,7 +1414,6 @@ static int ax_poll(struct napi_struct *napi, int budget)
 
 	return __ax_poll(axdev, budget);
 }
-#endif
 
 static void ax_drop_queued_tx(struct ax_device *axdev)
 {
@@ -1547,19 +1485,11 @@ static netdev_tx_t ax_start_xmit(struct sk_buff *skb, struct net_device *netdev)
 #endif
 	if (!list_empty(&axdev->tx_free)) {
 		if (test_bit(AX_SELECTIVE_SUSPEND, &axdev->flags)) {
-#ifdef ENABLE_TX_TASKLET
-			set_bit(AX_SCHEDULE_TASKLET_TX, &axdev->flags);
-#else
 			set_bit(AX_SCHEDULE_NAPI, &axdev->flags);
-#endif
 			schedule_delayed_work(&axdev->schedule, 0);
 		} else {
 			usb_mark_last_busy(axdev->udev);
-#ifdef ENABLE_TX_TASKLET
-			tasklet_schedule(&axdev->tx_tl);
-#else
 			napi_schedule(&axdev->napi);
-#endif
 		}
 	} else if (ax_check_tx_queue_len(axdev)) {
 		netif_stop_queue(netdev);
@@ -1680,9 +1610,7 @@ ax88179_set_features(struct net_device *net, u32 features)
 static void ax_set_carrier(struct ax_device *axdev)
 {
 	struct net_device *netdev = axdev->netdev;
-#ifndef ENABLE_RX_TASKLET
 	struct napi_struct *napi = &axdev->napi;
-#endif
 
 	if (axdev->link) {
 		if (!netif_carrier_ok(netdev)) {
@@ -1692,18 +1620,10 @@ static void ax_set_carrier(struct ax_device *axdev)
 			if (axdev->driver_info->link_reset(axdev))
 				return;
 			netif_stop_queue(netdev);
-#ifdef ENABLE_RX_TASKLET
-			tasklet_disable(&axdev->rx_tl);
-#else
 			napi_disable(napi);
-#endif	
 			netif_carrier_on(netdev);
 			ax_start_rx(axdev);
-#ifdef ENABLE_RX_TASKLET
-			tasklet_enable(&axdev->rx_tl);
-#else
 			napi_enable(napi);
-#endif
 			netif_wake_queue(netdev);
 		} else if (netif_queue_stopped(netdev) &&
 			   ax_check_tx_queue_len(axdev)) {
@@ -1724,23 +1644,9 @@ static void ax_set_carrier(struct ax_device *axdev)
 							AX_MEDIUM_STATUS_MODE, 1, 1, &reg8);
 			}
 #endif			
-#ifdef ENABLE_TX_TASKLET
-			tasklet_disable(&axdev->tx_tl);
-#endif
-#ifdef ENABLE_RX_TASKLET
-			tasklet_disable(&axdev->rx_tl);
-#else
 			napi_disable(napi);
-#endif			
 			ax_disable(axdev);
-#ifdef ENABLE_RX_TASKLET
-			tasklet_enable(&axdev->rx_tl);
-#else
 			napi_enable(napi);
-#endif	
-#ifdef ENABLE_TX_TASKLET
-			tasklet_enable(&axdev->tx_tl);
-#endif
 		}
 	}
 #ifdef ENABLE_AX88279
@@ -1770,20 +1676,9 @@ static inline void __ax_work_func(struct ax_device *axdev)
 	if (test_and_clear_bit(AX_LINK_CHG, &axdev->flags))
 		ax_set_carrier(axdev);
 
-#ifdef ENABLE_RX_TASKLET
-	if (test_and_clear_bit(AX_SCHEDULE_TASKLET_RX, &axdev->flags) &&
-	    netif_carrier_ok(axdev->netdev))
-		tasklet_schedule(&axdev->rx_tl);
-#else
 	if (test_and_clear_bit(AX_SCHEDULE_NAPI, &axdev->flags) &&
 	    netif_carrier_ok(axdev->netdev))
 		napi_schedule(&axdev->napi);
-#endif
-#ifdef ENABLE_TX_TASKLET
-	if (test_and_clear_bit(AX_SCHEDULE_TASKLET_TX, &axdev->flags) &&
-	    netif_carrier_ok(axdev->netdev))
-		tasklet_schedule(&axdev->tx_tl);
-#endif
 
 	mutex_unlock(&axdev->control);
 
@@ -1866,14 +1761,7 @@ static int ax_open(struct net_device *netdev)
 	schedule_delayed_work(&axdev->int_polling_work,
 			      msecs_to_jiffies(INT_POLLING_TIMER));
 #endif
-#ifdef ENABLE_RX_TASKLET
-	tasklet_enable(&axdev->rx_tl);
-#else
 	napi_enable(&axdev->napi);
-#endif
-#ifdef ENABLE_TX_TASKLET
-	tasklet_enable(&axdev->tx_tl);
-#endif
 
 	netif_carrier_off(netdev);
 	netif_start_queue(netdev);
@@ -1898,9 +1786,6 @@ static int ax_close(struct net_device *netdev)
 	if (axdev->driver_info->stop)
 		axdev->driver_info->stop(axdev);
 
-#ifdef ENABLE_TX_TASKLET
-	tasklet_disable(&axdev->tx_tl);
-#endif
 	clear_bit(AX_ENABLE, &axdev->flags);
 	usb_kill_urb(axdev->intr_urb);
 #ifdef ENABLE_INT_POLLING
@@ -1910,11 +1795,7 @@ static int ax_close(struct net_device *netdev)
 #ifdef ENABLE_PTP_FUNC
 	cancel_work_sync(&axdev->ptp_work);
 #endif
-#ifdef ENABLE_RX_TASKLET
-	tasklet_disable(&axdev->rx_tl);
-#else
 	napi_disable(&axdev->napi);
-#endif
 	netif_stop_queue(axdev->netdev);
 
 	ret = usb_autopm_get_interface(axdev->intf);
@@ -2159,14 +2040,6 @@ static int ax_probe(struct usb_interface *intf, const struct usb_device_id *id)
 #ifdef ENABLE_PTP_FUNC
 	INIT_WORK(&axdev->ptp_work, ax_ptp_work_handler);
 #endif
-#ifdef ENABLE_TX_TASKLET
-#if KERNEL_VERSION(5,10,0) > LINUX_VERSION_CODE
-	tasklet_init(&axdev->tx_tl, ax_bottom_half, (unsigned long) axdev);
-#else
-	tasklet_setup(&axdev->tx_tl, ax_bottom_half);
-#endif
-	tasklet_disable(&axdev->tx_tl);
-#endif
 
 	ret = ax_get_chip_feature(axdev);
 	if (ret) {
@@ -2181,19 +2054,10 @@ static int ax_probe(struct usb_interface *intf, const struct usb_device_id *id)
 	}
 
 	usb_set_intfdata(intf, axdev);
-#ifdef ENABLE_RX_TASKLET
-#if KERNEL_VERSION(5,10,0) > LINUX_VERSION_CODE
-	tasklet_init(&axdev->rx_tl, ax_poll, (unsigned long) axdev);
-#else
-	tasklet_setup(&axdev->rx_tl, ax_poll);
-#endif
-	tasklet_disable(&axdev->rx_tl);
-#else
 #if KERNEL_VERSION(5, 19, 0) <= LINUX_VERSION_CODE
 	netif_napi_add_weight(netdev, &axdev->napi, ax_poll, AX88179_NAPI_WEIGHT);
 #else
 	netif_napi_add(netdev, &axdev->napi, ax_poll, AX88179_NAPI_WEIGHT);
-#endif
 #endif
 	ret = ax_get_mac_address(axdev);
 	if (ret < 0)
@@ -2214,14 +2078,7 @@ static int ax_probe(struct usb_interface *intf, const struct usb_device_id *id)
 
 	return 0;
 out1:
-#ifdef ENABLE_RX_TASKLET
-	tasklet_kill(&axdev->rx_tl);
-#else
 	netif_napi_del(&axdev->napi);
-#endif
-#ifdef ENABLE_TX_TASKLET
-	tasklet_kill(&axdev->tx_tl);
-#endif
 	usb_set_intfdata(intf, NULL);
 out:
 	free_netdev(netdev);
@@ -2237,14 +2094,7 @@ static void ax_disconnect(struct usb_interface *intf)
 		axdev->driver_info->unbind(axdev);
 		ax_set_unplug(axdev);
 		unregister_netdev(axdev->netdev);
-#ifdef ENABLE_RX_TASKLET
-		tasklet_kill(&axdev->rx_tl);
-#else
 		netif_napi_del(&axdev->napi);
-#endif
-#ifdef ENABLE_TX_TASKLET
-		tasklet_kill(&axdev->tx_tl);
-#endif
 		free_netdev(axdev->netdev);
 	}
 }
@@ -2262,20 +2112,13 @@ static int ax_pre_reset(struct usb_interface *intf)
 		return 0;
 
 	netif_stop_queue(netdev);
-#ifdef ENABLE_TX_TASKLET
-	tasklet_disable(&axdev->tx_tl);
-#endif
 	clear_bit(AX_ENABLE, &axdev->flags);
 	usb_kill_urb(axdev->intr_urb);
 #ifdef ENABLE_INT_POLLING
 	cancel_delayed_work_sync(&axdev->int_polling_work);
 #endif
 	cancel_delayed_work_sync(&axdev->schedule);
-#ifdef ENABLE_RX_TASKLET
-	tasklet_disable(&axdev->rx_tl);
-#else
 	napi_disable(&axdev->napi);
-#endif
 	return 0;
 }
 
@@ -2298,14 +2141,7 @@ static int ax_post_reset(struct usb_interface *intf)
 		mutex_unlock(&axdev->control);
 	}
 
-#ifdef ENABLE_RX_TASKLET
-	tasklet_enable(&axdev->rx_tl);
-#else
 	napi_enable(&axdev->napi);
-#endif
-#ifdef ENABLE_TX_TASKLET
-	tasklet_enable(&axdev->tx_tl);
-#endif
 	netif_wake_queue(netdev);
 	usb_submit_urb(axdev->intr_urb, GFP_KERNEL);
 #ifdef ENABLE_INT_POLLING
@@ -2314,11 +2150,7 @@ static int ax_post_reset(struct usb_interface *intf)
 #endif
 
 	if (!list_empty(&axdev->rx_done))
-#ifdef ENABLE_RX_TASKLET
-		tasklet_schedule(&axdev->rx_tl);
-#else
 		napi_schedule(&axdev->napi);
-#endif
 
 	return 0;
 }
@@ -2349,13 +2181,9 @@ static int ax_runtime_resume(struct ax_device *axdev)
 	struct net_device *netdev = axdev->netdev;
 
 	if (netif_running(netdev) && (netdev->flags & IFF_UP)) {
-#ifdef ENABLE_RX_TASKLET
-		tasklet_disable(&axdev->rx_tl);
-#else
 		struct napi_struct *napi = &axdev->napi;
 
 		napi_disable(napi);
-#endif
 		set_bit(AX_ENABLE, &axdev->flags);
 
 		if (netif_carrier_ok(netdev)) {
@@ -2370,19 +2198,11 @@ static int ax_runtime_resume(struct ax_device *axdev)
 
 		axdev->driver_info->runtime_resume(axdev);
 
-#ifdef ENABLE_RX_TASKLET
-		tasklet_enable(&axdev->rx_tl);
-#else
 		napi_enable(napi);
-#endif	
 		clear_bit(AX_SELECTIVE_SUSPEND, &axdev->flags);
 		if (!list_empty(&axdev->rx_done)) {
 			local_bh_disable();
-#ifdef ENABLE_RX_TASKLET
-			tasklet_schedule(&axdev->rx_tl);
-#else
 			napi_schedule(&axdev->napi);
-#endif	
 			local_bh_enable();
 		}
 		usb_submit_urb(axdev->intr_urb, GFP_NOIO);
@@ -2403,15 +2223,10 @@ static int ax_system_suspend(struct ax_device *axdev)
 	
 
 	if (netif_running(netdev) && test_bit(AX_ENABLE, &axdev->flags)) {
-#ifndef ENABLE_RX_TASKLET
 		struct napi_struct *napi = &axdev->napi;
-#endif
 
 		clear_bit(AX_ENABLE, &axdev->flags);
 		usb_kill_urb(axdev->intr_urb);
-#ifdef ENABLE_TX_TASKLET
-		tasklet_disable(&axdev->tx_tl);
-#endif
 #ifdef ENABLE_INT_POLLING
 		cancel_delayed_work_sync(&axdev->int_polling_work);
 #endif
@@ -2419,21 +2234,10 @@ static int ax_system_suspend(struct ax_device *axdev)
 		ax_disable(axdev);
 
 		axdev->driver_info->system_suspend(axdev);
-#ifdef ENABLE_RX_TASKLET
-		tasklet_disable(&axdev->rx_tl);
-#else
 		napi_disable(napi);
-#endif
 		cancel_delayed_work_sync(&axdev->schedule);
-#ifdef ENABLE_RX_TASKLET
-		tasklet_enable(&axdev->rx_tl);
-#else
 		napi_enable(napi);
-#endif
 		
-#ifdef ENABLE_TX_TASKLET
-		tasklet_enable(&axdev->tx_tl);
-#endif
 	}
 
 	return ret;
@@ -2453,20 +2257,12 @@ static int ax_runtime_suspend(struct ax_device *axdev)
 #endif
 
 		if (netif_carrier_ok(netdev)) {
-#ifdef ENABLE_RX_TASKLET
-			tasklet_disable(&axdev->rx_tl);
-#else
 			struct napi_struct *napi = &axdev->napi;
 
 			napi_disable(napi);
-#endif
 			
 			ax_stop_rx(axdev);
-#ifdef ENABLE_RX_TASKLET
-			tasklet_enable(&axdev->rx_tl);
-#else
 			napi_enable(napi);
-#endif
 		}
 
 		axdev->driver_info->runtime_suspend(axdev);
