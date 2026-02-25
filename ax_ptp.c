@@ -42,9 +42,8 @@ static int ax88179a_ptp_adjtime(struct ptp_clock_info *ptp, s64 delta)
 {
 	struct ax_ptp_cfg *ptp_cfg = ptp_to_dev(ptp);
 	struct ax_device *axdev = (struct ax_device *)ptp_cfg->axdev;
-	u32 remainder = 0;
-	u64 high_timer = 0;
-	s64 sec = 0, rnsec = 0;
+	struct timespec64 ts;
+	s64 sec = 0;
 	s64 nsec = 0;
 	u8 timestamp[10] = {0};
 	int ret;
@@ -55,12 +54,11 @@ static int ax88179a_ptp_adjtime(struct ptp_clock_info *ptp, s64 delta)
 		return ret;
 	memcpy(&nsec, timestamp, 4);
 	memcpy(&sec, &timestamp[4], 6);
-	sec *= NSEC_PER_SEC;
-	rnsec = (nsec + sec + delta);
 
-	high_timer = div_u64_rem(rnsec, NSEC_PER_SEC, &remainder);
-	memcpy(timestamp, &remainder, 4);
-	memcpy(&timestamp[4], &high_timer, 6);
+	ts = ns_to_timespec64(sec * NSEC_PER_SEC + nsec + delta);
+
+	memcpy(timestamp, &ts.tv_nsec, 4);
+	memcpy(&timestamp[4], &ts.tv_sec, 6);
 
 	ret = ax_write_cmd(axdev, AX_PTP_OP, AX_SET_LOCAL_CLOCK, 0,
 			    AX_SET_LOCAL_CLOCK_SIZE, &timestamp);
@@ -554,13 +552,13 @@ static void ax_ptp_ts_callback(struct urb *urb)
 		__func__, urb->actual_length);
 #endif
 	if (urb->status < 0) {
-		printk(KERN_ERR "failed get ts (%d)", urb->status);
+		dev_err(&axdev->intf->dev, "failed get ts (%d)", urb->status);
 		goto free;
 	}
 
 	temp_ptp_info = ax_ptp_info_transform(axdev, ptp_info->ax_ptp_info);
 	if (temp_ptp_info == NULL) {
-		printk(KERN_ERR "Failed to transform ptp info.");
+		dev_err(&axdev->intf->dev, "Failed to transform ptp info.");
 		goto free;
 	}
 
@@ -648,6 +646,7 @@ int ax_ptp_ts_read_cmd_async(struct ax_device *axdev)
 			   status);
 		kfree(info);
 		usb_free_urb(urb);
+		return status;
 	}
 
 	return 0;
@@ -678,23 +677,6 @@ void ax_rx_get_timestamp(struct sk_buff *skb, u64 *pkt_hdr)
 }
 
 #ifdef ENABLE_AX88279
-static int ax_ptp_pbus_write(struct ax_device *axdev, u16 offset, u16 len,
-			     void *data)
-{
-	int ret = 0;
-
-	ret = ax_write_cmd(axdev,
-			    AX_PBUS_A32,
-			    offset,
-			    AX_PTP_REG_BASE_ADDR_HI,
-			    len,
-			    data);
-
-	if (ret < 0)
-		return ret;
-	return 0;
-}
-
 static int ax_ptp_clk_write(struct ax_device *axdev, u16 offset, u16 len,
 			    void *data)
 {
@@ -759,7 +741,7 @@ static int ax88279_ptp_adjfreq(struct ptp_clock_info *ptp, s32 ppb)
 	else
 		new_addend_val = (u32)(AX_BASE_ADDEND + adjust_val);
 
-	ret = ax_ptp_pbus_write(axdev,
+	ret = ax_ptp_clk_write(axdev,
 			   AX_PTP_TIMER_ADDEND,
 			   sizeof(new_addend_val),
 			   &new_addend_val);
@@ -773,8 +755,7 @@ static int ax88279_ptp_adjtime(struct ptp_clock_info *ptp, s64 delta)
 {
 	struct ax_ptp_cfg *ptp_cfg = ptp_to_dev(ptp);
 	struct ax_device *axdev = (struct ax_device *)ptp_cfg->axdev;
-	u32 remainder = 0;
-	u64 high_timer = 0;
+	struct timespec64 ts;
 	s64 sec = 0;
 	s64 nsec = 0;
 	u8 timestamp[12] = {0};
@@ -786,12 +767,11 @@ static int ax88279_ptp_adjtime(struct ptp_clock_info *ptp, s64 delta)
 
 	memcpy(&nsec, timestamp, 4);
 	memcpy(&sec, &timestamp[4], 6);
-	sec *= NSEC_PER_SEC;
-	nsec = (sec + delta);
 
-	high_timer = div_u64_rem(nsec, NSEC_PER_SEC, &remainder);
-	memcpy(timestamp, &remainder, 4);
-	memcpy(&timestamp[4], &high_timer, 6);
+	ts = ns_to_timespec64(sec * NSEC_PER_SEC + nsec + delta);
+
+	memcpy(timestamp, &ts.tv_nsec, 4);
+	memcpy(&timestamp[4], &ts.tv_sec, 6);
 
 	ret = ax_ptp_clk_write(axdev, AX_PTP_SET_80B_LCK_VAL0, 12, timestamp);
 	if (ret < 0)
@@ -883,29 +863,29 @@ int ax88279_ptp_init(struct ax_device *axdev)
 
 	reg32 = (AX_PTP_MEM_SEG_SIZE_279_5 << 24) |
 		(AX_PTP_MEM_START_ADDR << 8) | AX_PTP_PTP_CPU_EN;
-	ret = ax_ptp_pbus_write(axdev, AX_PTP_TX_MEM_SETTING, 4, &reg32);
+	ret = ax_ptp_clk_write(axdev, AX_PTP_TX_MEM_SETTING, 4, &reg32);
 	if (ret < 0)
 		return ret;
 
 	reg32 = AX_PPS_ACTIVE_DEFAULT_TIME;
-	ret = ax_ptp_pbus_write(axdev, AX_PTP_PPS_ACTIVE_TIME, 4, &reg32);
+	ret = ax_ptp_clk_write(axdev, AX_PTP_PPS_ACTIVE_TIME, 4, &reg32);
 	if (ret < 0)
 		return ret;
 
 	reg32 = AX_PTP_LCK_CTRL0_EN | AX_PTP_LCK_CTRL0_80B_NS_EN |
 		AX_PTP_LCK_CTRL0_80B_S_EN | AX_PTP_LCK_CTRL0_48B_EN |
 		AX_PTP_LCK_CTRL0_PPS_EN | AX_PTP_LCK_CTRL0_TX_DEL_VEC;
-	ret = ax_ptp_pbus_write(axdev, AX_PTP_LCK_CTRL0, 4, &reg32);
+	ret = ax_ptp_clk_write(axdev, AX_PTP_LCK_CTRL0, 4, &reg32);
 	if (ret < 0)
 		return ret;
 
 	reg32 = AX_BASE_ADDEND;
-	ret = ax_ptp_pbus_write(axdev, AX_PTP_TIMER_ADDEND, 4, &reg32);
+	ret = ax_ptp_clk_write(axdev, AX_PTP_TIMER_ADDEND, 4, &reg32);
 	if (ret < 0)
 		return ret;
 
 	reg32 = AX_PTP_PERIOD;
-	ret = ax_ptp_pbus_write(axdev, AX_PTP_TIMER_PERIOD, 4, &reg32);
+	ret = ax_ptp_clk_write(axdev, AX_PTP_TIMER_PERIOD, 4, &reg32);
 	if (ret < 0)
 		return ret;
 
@@ -928,13 +908,13 @@ int ax88279_ptp_init(struct ax_device *axdev)
 			return ret;
 
 		reg32 = AX_PTP_RX_CTRL0_DEFAULT;
-		ret = ax_ptp_pbus_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
+		ret = ax_ptp_clk_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
 
 		reg32 = AX_PTP_TX_CTRL0_DEFAULT |
 			(0x10 << AX_TXC0_VAL_DELAY_CNT_SHIFT);
-		ret = ax_ptp_pbus_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
+		ret = ax_ptp_clk_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
 		break;
@@ -948,25 +928,25 @@ int ax88279_ptp_init(struct ax_device *axdev)
 			return ret;
 
 		reg32 = AX_PTP_RX_CTRL0_DEFAULT;
-		ret = ax_ptp_pbus_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
+		ret = ax_ptp_clk_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
 
 		reg32 = AX_PTP_TX_CTRL0_DEFAULT |
 			(0x8 << AX_TXC0_VAL_DELAY_CNT_SHIFT);
-		ret = ax_ptp_pbus_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
+		ret = ax_ptp_clk_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
 		break;
 	case ETHER_LINK_2500:
 		reg32 = AX_PTP_RX_CTRL0_DEFAULT | AX_PTP_RXC0_XGMII_EN;
-		ret = ax_ptp_pbus_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
+		ret = ax_ptp_clk_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
 
 		reg32 = AX_PTP_TX_CTRL0_DEFAULT | AX_PTP_TXC0_XGMII_EN |
 			(0x8 << AX_TXC0_VAL_DELAY_CNT_SHIFT);
-		ret = ax_ptp_pbus_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
+		ret = ax_ptp_clk_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
 		if (ret < 0)
 			return ret;
 		break;
@@ -975,12 +955,12 @@ int ax88279_ptp_init(struct ax_device *axdev)
 	}
 
 	reg32 = 0;
-	ret = ax_ptp_pbus_write(axdev, AX_PTP_TX_DELAY, 4, &reg32);
+	ret = ax_ptp_clk_write(axdev, AX_PTP_TX_DELAY, 4, &reg32);
 	if (ret < 0)
 		return ret;
 
 	reg32 = 0;
-	ret = ax_ptp_pbus_write(axdev, AX_PTP_RX_DELAY, 4, &reg32);
+	ret = ax_ptp_clk_write(axdev, AX_PTP_RX_DELAY, 4, &reg32);
 	if (ret < 0)
 		return ret;
 
@@ -1015,9 +995,9 @@ void ax88279_ptp_remove(struct ax_device *axdev)
 #ifdef ENABLE_PTP_FUNC
 	axdev->driver_info->ptp_pps_ctrl(axdev, 0);
 #endif
-	ax_ptp_pbus_write(axdev, AX_PTP_LCK_CTRL0, 4, &reg32);
-	ax_ptp_pbus_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
-	ax_ptp_pbus_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
+	ax_ptp_clk_write(axdev, AX_PTP_LCK_CTRL0, 4, &reg32);
+	ax_ptp_clk_write(axdev, AX_PTP_RX_CTRL0, 4, &reg32);
+	ax_ptp_clk_write(axdev, AX_PTP_TX_CTRL0, 4, &reg32);
 }
 
 static int ax88279_submit_ts(struct ax_device *axdev);
@@ -1183,7 +1163,7 @@ int ax_ptp_register(struct ax_device *axdev)
 fail:
 #ifdef ENABLE_AX88279
 	if (ptp_cfg->urb)
-		usb_free_urb(axdev->intr_urb);
+		usb_free_urb(ptp_cfg->urb);
 #endif
 	kfree(axdev->ptp_cfg);
 
