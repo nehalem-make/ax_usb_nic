@@ -527,7 +527,9 @@ static struct _ax_ptp_info *ax_ptp_info_transform(struct ax_device *axdev,
 			temp[i].sec_l = _179a_ptp[i].sec_l;
 			temp[i].sec_h = _179a_ptp[i].sec_h;
 		}
-		memcpy(data, temp, AX_PTP_INFO_SIZE);
+		/* Copy all items back (vendor code only copied 1 item) */
+		memcpy(data, temp,
+		       AX_PTP_INFO_SIZE * AX_PTP_HW_QUEUE_SIZE);
 		break;
 	}
 	};
