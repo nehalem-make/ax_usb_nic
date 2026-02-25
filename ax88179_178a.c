@@ -429,7 +429,8 @@ static int ax88179_check_eeprom(struct ax_device *axdev)
 	u8 i = 0;
 	u8 buf[2];
 	u8 eeprom[20];
-	u16 csum = 0, delay = HZ / 10;
+	u16 csum = 0;
+	unsigned long jtimeout;
 
 	for (i = 0 ; i < 6; i++) {
 		buf[0] = i;
@@ -442,11 +443,12 @@ static int ax88179_check_eeprom(struct ax_device *axdev)
 				      1, 1, buf) < 0)
 			return -EINVAL;
 
+		jtimeout = jiffies + HZ / 10;
 		do {
 			ax_read_cmd(axdev, AX_ACCESS_MAC, AX_SROM_CMD,
 					 1, 1, buf, 0);
 
-			if (time_after(jiffies, (jiffies + delay)))
+			if (time_after(jiffies, jtimeout))
 				return -EINVAL;
 		} while (buf[0] & EEP_BUSY);
 
@@ -462,10 +464,8 @@ static int ax88179_check_eeprom(struct ax_device *axdev)
 
 	if ((csum + eeprom[10]) == 0xff)
 		return 0;
-	else
-		return -EINVAL;
 
-	return 0;
+	return -EINVAL;
 }
 
 static int ax88179_check_efuse(struct ax_device *axdev, void *ledmode)
@@ -489,10 +489,9 @@ static int ax88179_check_efuse(struct ax_device *axdev, void *ledmode)
 	if (csum == 0xFF) {
 		memcpy((u8 *)ledmode, &efuse[51], 2);
 		return 0;
-	} else
-		return -EINVAL;
+	}
 
-	return 0;
+	return -EINVAL;
 }
 
 static int ax88179_convert_old_led(struct ax_device *axdev, u8 efuse, void *ledvalue)
@@ -561,10 +560,11 @@ static void ax88179_Gether_setting(struct ax_device *axdev)
 
 static int ax88179_LED_setting(struct ax_device *axdev)
 {
-	u16 ledvalue = 0, delay = HZ / 10;
+	u16 ledvalue = 0;
 	u16 ledact, ledlink;
 	u16 reg16;
 	u8 value;
+	unsigned long jtimeout;
 
 	ax_read_cmd(axdev, AX_ACCESS_MAC, GENERAL_STATUS, 1, 1, &value, 0);
 
@@ -587,11 +587,12 @@ static int ax88179_LED_setting(struct ax_device *axdev)
 				      1, 1, &value) < 0)
 			return -EINVAL;
 
+		jtimeout = jiffies + HZ / 10;
 		do {
 			ax_read_cmd(axdev, AX_ACCESS_MAC, AX_SROM_CMD,
 					 1, 1, &value, 0);
 
-			if (time_after(jiffies, (jiffies + delay)))
+			if (time_after(jiffies, jtimeout))
 				return -EINVAL;
 		} while (value & EEP_BUSY);
 
