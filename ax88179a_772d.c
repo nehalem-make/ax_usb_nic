@@ -44,7 +44,6 @@ struct _ax_buikin_setting AX88279_BULKIN_SIZE[] = {
 
 static int ax88179a_set_phy_power(struct ax_device *axdev, bool on);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
 static int ax88179a_chk_eee(struct ax_device *axdev)
 {
 	struct ethtool_cmd ecmd = { .cmd = ETHTOOL_GSET };
@@ -89,11 +88,7 @@ exit:
 }
 
 static int ax88179a_ethtool_get_eee(struct ax_device *axdev,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 				    struct ethtool_keee *data)
-#else
-				    struct ethtool_eee *data)
-#endif
 {
 	int val;
 
@@ -101,38 +96,22 @@ static int ax88179a_ethtool_get_eee(struct ax_device *axdev,
 	if (val < 0)
 		return val;
 	val &= ~MDIO_EEE_100TX;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 	mii_eee_cap1_mod_linkmode_t(data->supported, val);
-#else
-	data->supported = mmd_eee_cap_to_ethtool_sup_t(val);
-#endif
 
 	val = ax_mmd_read(axdev->netdev, MDIO_MMD_AN, MDIO_AN_EEE_ADV);
 	if (val < 0)
 		return val;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 	mii_eee_cap1_mod_linkmode_t(data->advertised, val);
-#else
-	data->advertised = mmd_eee_adv_to_ethtool_adv_t(val);
-#endif
 
 	val = ax_mmd_read(axdev->netdev, MDIO_MMD_AN, MDIO_AN_EEE_LPABLE);
 	if (val < 0)
 		return val;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 	mii_eee_cap1_mod_linkmode_t(data->lp_advertised, val);
-#else
-	data->lp_advertised = mmd_eee_adv_to_ethtool_adv_t(val);
-#endif
 
 	return 0;
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 static int ax88179a_get_eee(struct net_device *net, struct ethtool_keee *edata)
-#else
-static int ax88179a_get_eee(struct net_device *net, struct ethtool_eee *edata)
-#endif
 {
 	struct ax_device *axdev = netdev_priv(net);
 
@@ -148,18 +127,10 @@ static void ax88179a_eee_setting(struct ax_device *axdev, bool enable)
 		     enable, 0, NULL);
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 static int ax88179a_set_eee(struct net_device *net, struct ethtool_keee *edata)
-#else
-static int ax88179a_set_eee(struct net_device *net, struct ethtool_eee *edata)
-#endif
 {
 	struct ax_device *axdev = netdev_priv(net);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 	if (*(edata->advertised) & MDIO_EEE_100TX)
-#else
-	if (edata->advertised & MDIO_EEE_100TX)
-#endif
 		return -EOPNOTSUPP;
 
 	axdev->eee_enabled = edata->eee_enabled;
@@ -176,17 +147,11 @@ static int ax88179a_set_eee(struct net_device *net, struct ethtool_eee *edata)
 
 	return 0;
 }
-#endif
 
-#if KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE
 static int ax88179a_get_coalesce(struct net_device *netdev,
 				 struct ethtool_coalesce *coalesce,
 				 struct kernel_ethtool_coalesce *kernel_coal,
 				 struct netlink_ext_ack *extack)
-#else
-static int ax88179a_get_coalesce(struct net_device *netdev,
-				 struct ethtool_coalesce *coalesce)
-#endif
 {
 	struct ax_device *axdev = netdev_priv(netdev);
 
@@ -235,15 +200,10 @@ static u32 ax88179a_bin_timer_to_usec(struct ax_device *axdev, u16 timer)
 
 	return (AX88179A_BIN_TIMER_UINT * timer) / (US_TO_NS * speed_multiple);
 }
-#if KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE
 static int ax88179a_set_coalesce(struct net_device *netdev,
 				 struct ethtool_coalesce *coalesce,
 				 struct kernel_ethtool_coalesce *kernel_coal,
 				 struct netlink_ext_ack *extack)
-#else
-static int ax88179a_set_coalesce(struct net_device *netdev,
-				 struct ethtool_coalesce *coalesce)
-#endif
 {
 	struct ax_device *axdev = netdev_priv(netdev);
 	u16 timer;
@@ -268,7 +228,6 @@ static int ax88179a_set_coalesce(struct net_device *netdev,
 }
 
 #ifdef ENABLE_PTP_FUNC
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
 static int ax88179a_get_ts_info
 (struct net_device *dev, struct kernel_ethtool_ts_info *info)
 {
@@ -293,55 +252,20 @@ static int ax88179a_get_ts_info
 
 	return 0;
 }
-#else
-static int ax88179a_get_ts_info
-(struct net_device *dev, struct ethtool_ts_info *info)
-{
-	struct ax_device *axdev = (struct ax_device *)netdev_priv(dev);
-	struct ax_ptp_cfg *ptp_cfg = axdev->ptp_cfg;
-
-	info->so_timestamping =
-			SOF_TIMESTAMPING_TX_SOFTWARE |
-			SOF_TIMESTAMPING_RX_SOFTWARE |
-			SOF_TIMESTAMPING_SOFTWARE |
-			SOF_TIMESTAMPING_TX_HARDWARE |
-			SOF_TIMESTAMPING_RX_HARDWARE |
-			SOF_TIMESTAMPING_RAW_HARDWARE;
-
-	info->phc_index = ptp_cfg->phc_index;
-
-	info->tx_types = BIT(HWTSTAMP_TX_OFF) |
-			 BIT(HWTSTAMP_TX_ON);
-
-	info->rx_filters = BIT(HWTSTAMP_FILTER_NONE) |
-			   BIT(HWTSTAMP_FILTER_ALL);
-
-	return 0;
-}
-#endif
 #endif
 
 const struct ethtool_ops ax88179a_ethtool_ops = {
-#if KERNEL_VERSION(5, 7, 0) < LINUX_VERSION_CODE
 	.supported_coalesce_params = ETHTOOL_COALESCE_RX_USECS,
-#endif
 	.get_drvinfo	= ax_get_drvinfo,
-#if KERNEL_VERSION(4, 10, 0) > LINUX_VERSION_CODE
-	.get_settings	= ax_get_settings,
-	.set_settings	= ax_set_settings,
-#else
 	.get_link_ksettings = ax_get_link_ksettings,
 	.set_link_ksettings = ax_set_link_ksettings,
-#endif
 	.get_link	= ethtool_op_get_link,
 	.get_msglevel	= ax_get_msglevel,
 	.set_msglevel	= ax_set_msglevel,
 	.get_wol	= ax_get_wol,
 	.set_wol	= ax_set_wol,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
 	.get_eee	= ax88179a_get_eee,
 	.set_eee	= ax88179a_set_eee,
-#endif
 	.get_coalesce	= ax88179a_get_coalesce,
 	.set_coalesce	= ax88179a_set_coalesce,
 	.get_strings	= ax_get_strings,
@@ -360,17 +284,10 @@ const struct ethtool_ops ax88179a_ethtool_ops = {
 
 #ifdef ENABLE_AX88279
 const struct ethtool_ops ax88279_ethtool_ops = {
-#if KERNEL_VERSION(5, 7, 0) < LINUX_VERSION_CODE
 	.supported_coalesce_params = ETHTOOL_COALESCE_RX_USECS,
-#endif
 	.get_drvinfo	= ax_get_drvinfo,
-#if KERNEL_VERSION(4, 10, 0) > LINUX_VERSION_CODE
-	.get_settings	= ax_get_settings,
-	.set_settings	= ax_set_settings,
-#else
 	.get_link_ksettings = ax_get_link_ksettings,
 	.set_link_ksettings = ax_set_link_ksettings,
-#endif
 	.get_link	= ethtool_op_get_link,
 	.get_msglevel	= ax_get_msglevel,
 	.set_msglevel	= ax_set_msglevel,
@@ -919,7 +836,6 @@ static int ax88179a_hwtstamp_ioctl
 }
 #endif
 
-#if KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE
 int ax88179a_siocdevprivate(struct net_device *netdev, struct ifreq *rq,
 			    void __user *udata, int cmd)
 {
@@ -970,49 +886,6 @@ int ax88179a_ioctl(struct net_device *netdev, struct ifreq *rq, int cmd)
 	}
 	return generic_mii_ioctl(&axdev->mii, if_mii(rq), cmd, NULL);
 }
-#else
-int ax88179a_ioctl(struct net_device *netdev, struct ifreq *rq, int cmd)
-{
-	struct ax_device *axdev = netdev_priv(netdev);
-	struct _ax_ioctl_command info;
-	void __user *uptr = (void __user *) rq->ifr_data;
-	int ret;
-
-	switch (cmd) {
-	case AX_PRIVATE:
-		if (copy_from_user(&info, uptr,
-				   sizeof(struct _ax_ioctl_command))) {
-			netdev_err(netdev, "copy_from_user, return -EFAULT");
-			return -EFAULT;
-		}
-		DEBUG_PRINTK("ioctl_cmd: %d", info.ioctl_cmd);
-		if (info.ioctl_cmd >= ARRAY_SIZE(ax88179a_tbl)) {
-			netdev_err(netdev, "invalid ioctl_cmd %d", info.ioctl_cmd);
-			return -EINVAL;
-		}
-		ret = (*ax88179a_tbl[info.ioctl_cmd])(axdev, &info);
-		if (ret < 0) {
-			netdev_err(netdev, "ax88179a_tbl, return %d", ret);
-			return ret;
-		}
-
-		if (copy_to_user(uptr, &info,
-				 sizeof(struct _ax_ioctl_command))) {
-			netdev_err(netdev, "copy_to_user, return -EFAULT");
-			return -EFAULT;
-		}
-
-		break;
-#ifdef ENABLE_PTP_FUNC
-	case SIOCSHWTSTAMP:
-		return ax88179a_hwtstamp_ioctl(netdev, rq, cmd);
-#endif
-	default:
-		return generic_mii_ioctl(&axdev->mii, if_mii(rq), cmd, NULL);
-	}
-	return 0;
-}
-#endif
 
 static int ax88179a_autodetach(struct ax_device *axdev)
 {
@@ -1088,32 +961,18 @@ static int ax88179a_bind(struct ax_device *axdev)
 
 	netdev->features    |= NETIF_F_IP_CSUM | NETIF_F_IPV6_CSUM |
 			       NETIF_F_SG | NETIF_F_TSO | NETIF_F_FRAGLIST |
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
 					NETIF_F_HW_VLAN_CTAG_RX |
 					NETIF_F_HW_VLAN_CTAG_TX;
-#else
-					NETIF_F_HW_VLAN_RX |
-					NETIF_F_HW_VLAN_TX;
-#endif
 	netdev->hw_features |= NETIF_F_IP_CSUM | NETIF_F_IPV6_CSUM |
 			       NETIF_F_SG | NETIF_F_TSO | NETIF_F_FRAGLIST |
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
 					NETIF_F_HW_VLAN_CTAG_RX |
 					NETIF_F_HW_VLAN_CTAG_TX | NETIF_F_RXALL;
-#else
-					NETIF_F_HW_VLAN_RX |
-					NETIF_F_HW_VLAN_TX | NETIF_F_RXALL;
-#endif
 
 		netdev->vlan_features = NETIF_F_SG | NETIF_F_IP_CSUM | NETIF_F_TSO |
 				NETIF_F_HIGHDMA | NETIF_F_FRAGLIST |
 				NETIF_F_IPV6_CSUM;
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 10, 0)
 	netdev->max_mtu = (9 * 1024);
-#else
-	axdev->max_mtu = (9 * 1024);
-#endif
 	axdev->tx_cascade_size = TX_CASCADE_SIZE;
 	axdev->gso_max_size = AX_GSO_DEFAULT_SIZE;
 	axdev->mii.supports_gmii = true;
@@ -1123,11 +982,7 @@ static int ax88179a_bind(struct ax_device *axdev)
 	axdev->mii.phy_id_mask = 0x3F;
 	axdev->mii.reg_num_mask = 0x1F;
 	axdev->mii.phy_id = AX88179A_PHY_ID;
-#if KERNEL_VERSION(5, 19, 0) <= LINUX_VERSION_CODE
 	netif_set_tso_max_size(netdev, axdev->gso_max_size);
-#else
-	netif_set_gso_max_size(netdev, axdev->gso_max_size);
-#endif
 	axdev->bin_setting.custom = false;
 	axdev->tx_align_len = 8;
 	axdev->coalesce = 0;
@@ -1194,11 +1049,7 @@ void ax88179a_set_multicast(struct net_device *netdev)
 	if (!test_bit(AX_ENABLE, &axdev->flags))
 		return;
 
-#if KERNEL_VERSION(2, 6, 35) > LINUX_VERSION_CODE
-	mc_count = net->mc_count;
-#else
 	mc_count = netdev_mc_count(netdev);
-#endif
 
 	axdev->rxctl = (AX_RX_CTL_START | AX_RX_CTL_AB 
 				   | ((axdev->ipalign) ? (AX_RX_CTL_IPE) : 0));
@@ -1214,20 +1065,6 @@ void ax88179a_set_multicast(struct net_device *netdev)
 	} else if (netdev_mc_empty(netdev)) {
 	} else {
 		u32 crc_bits;
-#if KERNEL_VERSION(2, 6, 35) > LINUX_VERSION_CODE
-		struct dev_mc_list *mc_list = netdev->mc_list;
-		int i = 0;
-
-		memset(m_filter, 0, AX_MCAST_FILTER_SIZE);
-		for (i = 0; i < netdev->mc_count; i++) {
-			crc_bits =
-			    ether_crc(ETH_ALEN,
-				      mc_list->dmi_addr) >> 26;
-			*(m_filter + (crc_bits >> 3)) |=
-				1 << (crc_bits & 7);
-			mc_list = mc_list->next;
-		}
-#else
 		struct netdev_hw_addr *ha = NULL;
 
 		memset(m_filter, 0, AX_MCAST_FILTER_SIZE);
@@ -1235,7 +1072,6 @@ void ax88179a_set_multicast(struct net_device *netdev)
 			crc_bits = ether_crc(ETH_ALEN, ha->addr) >> 26;
 			*(m_filter + (crc_bits >> 3)) |= 1 << (crc_bits & 7);
 		}
-#endif
 		ax_write_cmd_async(axdev, AX_ACCESS_MAC, AX_MULTI_FILTER_ARRY,
 				   AX_MCAST_FILTER_SIZE, AX_MCAST_FILTER_SIZE,
 				   m_filter);
@@ -1321,17 +1157,9 @@ static int ax88179a_hw_init(struct ax_device *axdev)
 		return ret;
 
 	reg8 = 0;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
 		if (axdev->netdev->features & NETIF_F_HW_VLAN_CTAG_FILTER)
-#else
-		if (axdev->netdev->features & NETIF_F_HW_VLAN_FILTER)
-#endif		
 		reg8 |= AX_VLAN_CONTROL_VFE;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
 		if (axdev->netdev->features & NETIF_F_HW_VLAN_CTAG_RX)
-#else
-		if (axdev->netdev->features & NETIF_F_HW_VLAN_RX)
-#endif		
 	reg8 |= AX_VLAN_CONTROL_VSO;
 	ret = ax_write_cmd(axdev, AX_ACCESS_MAC, AX88179A_VLAN_ID_CONTROL,
 			   1, 1, &reg8);
@@ -1437,25 +1265,6 @@ static int ax88179a_hw_init(struct ax_device *axdev)
 static int ax88179a_get_ether_link(struct ax_device *axdev)
 {
 	struct ax_link_info *link_info = &axdev->link_info;
-#if KERNEL_VERSION(4, 10, 0) > LINUX_VERSION_CODE
-	struct ethtool_cmd cmd;
-
-	mii_ethtool_gset(&axdev->mii, &cmd);
-	switch (ethtool_cmd_speed(&cmd)) {
-	case SPEED_1000:
-		link_info->eth_speed = ETHER_LINK_1000;
-		break;
-	case SPEED_100:
-		link_info->eth_speed = ETHER_LINK_100;
-		break;
-	case SPEED_10:
-	default:
-		link_info->eth_speed = ETHER_LINK_10;
-		break;
-	};
-
-	link_info->full_duplex = cmd.duplex;
-#else
 	struct ethtool_link_ksettings cmd;
 
 	mii_ethtool_get_link_ksettings(&axdev->mii, &cmd);
@@ -1473,7 +1282,6 @@ static int ax88179a_get_ether_link(struct ax_device *axdev)
 	};
 
 	link_info->full_duplex = cmd.base.duplex;
-#endif
 	return 0;
 }
 
@@ -1719,10 +1527,8 @@ static int ax88179a_link_reset(struct ax_device *axdev)
 		return ret;
 #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
 	axdev->eee_enabled = ax88179a_chk_eee(axdev);
 	ax88179a_eee_setting(axdev, axdev->eee_enabled);
-#endif
 
 #ifdef ENABLE_PTP_FUNC
 	if (axdev->driver_info->ptp_init)
@@ -2252,16 +2058,10 @@ static void ax88179a_rx_fixup(struct ax_device *axdev, struct rx_desc *desc,
 
 		skb->truesize = skb->len + sizeof(struct sk_buff);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
 		if (pkt_hdr->vlan_ind) {
 				__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q),
 						     pkt_hdr->vlan_tag & VLAN_VID_MASK);
 		}
-#else
-		if (pkt_hdr->vlan_ind) {
-			__vlan_hwaccel_put_tag(skb, pkt_hdr->vlan_tag & VLAN_VID_MASK);
-		}
-#endif
 #ifdef ENABLE_PTP_FUNC
 		if (pkt_hdr->PTP_ind) {
 			ax_rx_get_timestamp(skb, (u64 *)pkt_hdr);
@@ -2336,11 +2136,7 @@ static int ax88179a_tx_fixup(struct ax_device *axdev, struct tx_desc *desc)
 		tx_hdr->length = (skb->len & 0x1FFFFF);
 		tx_hdr->checksum = AX88179A_TX_HERDER_CHKSUM(tx_hdr->length);
 		tx_hdr->max_seg_size = skb_shinfo(skb)->gso_size;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
 		if ((axdev->netdev->features & NETIF_F_HW_VLAN_CTAG_TX) &&
-#else
-		if ((axdev->netdev->features & NETIF_F_HW_VLAN_TX) &&
-#endif		   
 			(vlan_get_tag(skb, &tci) >= 0)) {
 			tx_hdr->vlan_tag = 1;
 			tx_hdr->vlan_info = tci;

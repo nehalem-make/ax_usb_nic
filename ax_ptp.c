@@ -69,17 +69,10 @@ static int ax88179a_ptp_adjtime(struct ptp_clock_info *ptp, s64 delta)
 	return 0;
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 static int
 ax88179a_ptp_adjfine(struct ptp_clock_info *ptp, long scaled_ppm)
-#else
-static int
-ax88179a_ptp_adjfreq(struct ptp_clock_info *ptp, s32 ppb)
-#endif
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 	long ppb = scaled_ppm_to_ppb(scaled_ppm);
-#endif
 	struct ax_ptp_cfg *ptp_cfg = ptp_to_dev(ptp);
 	struct ax_device *axdev = (struct ax_device *)ptp_cfg->axdev;
 	u32 new_addend_val;
@@ -166,14 +159,8 @@ static struct ptp_clock_info ax88179a_772d_ptp_clock = {
 	.max_adj	= 100000000,
 	.n_ext_ts	= 0,
 	.pps		= 0,
-#if KERNEL_VERSION(4, 10, 0) <= LINUX_VERSION_CODE
 	.adjfine	= NULL,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 	.adjfine	= ax88179a_ptp_adjfine,
-#else
-	.adjfreq	= ax88179a_ptp_adjfreq,
-#endif
 	.adjtime	= ax88179a_ptp_adjtime,
 	.gettime64	= ax88179a_ptp_gettime64,
 	.settime64	= ax88179a_ptp_settime64,
@@ -697,15 +684,9 @@ static int ax_ptp_clk_read(struct ax_device *axdev, u16 offset, u16 len,
 	return 0;
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 static int ax88279_ptp_adjfine(struct ptp_clock_info *ptp, long scaled_ppm)
-#else
-static int ax88279_ptp_adjfreq(struct ptp_clock_info *ptp, s32 ppb)
-#endif
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 	long ppb = scaled_ppm_to_ppb(scaled_ppm);
-#endif
 	struct ax_ptp_cfg *ptp_cfg = ptp_to_dev(ptp);
 	struct ax_device *axdev = (struct ax_device *)ptp_cfg->axdev;
 	u32 new_addend_val;
@@ -815,14 +796,8 @@ static struct ptp_clock_info ax88279_ptp_clock = {
 	.max_adj	= 100000000,
 	.n_ext_ts	= 0,
 	.pps		= 0,
-#if KERNEL_VERSION(4, 10, 0) <= LINUX_VERSION_CODE
 	.adjfine	= NULL,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
 	.adjfine	= ax88279_ptp_adjfine,
-#else
-	.adjfreq	= ax88279_ptp_adjfreq,
-#endif
 	.adjtime	= ax88279_ptp_adjtime,
 	.gettime64	= ax88279_ptp_gettime64,
 	.settime64	= ax88279_ptp_settime64,
