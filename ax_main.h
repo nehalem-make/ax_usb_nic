@@ -35,8 +35,12 @@
 #include <linux/time.h>
 #include "ax_ioctl.h"
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 19, 0)
 #define napi_alloc_skb(napi, length) netdev_alloc_skb_ip_align(netdev, length)
+#endif
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 12, 0)
 #define napi_complete_done(n, d) napi_complete(n)
+#endif
 
 typedef int (*_usb_read_function)(struct ax_device *dev, u8 cmd, u8 reqtype,
 				  u16 value, u16 index, void *data, u16 size);
